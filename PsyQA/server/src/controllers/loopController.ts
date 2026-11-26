@@ -1,6 +1,7 @@
-import { Response } from 'express';
+﻿import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { resolveStudentUserId } from '../utils/resolveUserId';
+import { resolveCampusId } from '../utils/campus';
 import { createWellbeingCheckin, listWellbeingCheckins } from '../services/loop/checkinService';
 import {
   adjustPlan,
@@ -22,6 +23,7 @@ import { runLoopTurn } from '../services/loop/loopRuntime';
 import { getTodayState, getWeeklySummary } from '../services/loop/loopOrchestrator';
 
 const uid = (req: AuthRequest, res: Response): string | null => resolveStudentUserId(req, res, req.body?.userId);
+const campus = (req: AuthRequest): string => resolveCampusId(req);
 
 export const postCheckin = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = uid(req, res);
@@ -35,7 +37,7 @@ export const postCheckin = async (req: AuthRequest, res: Response): Promise<void
       energy: b.energy,
       eventText: b.eventText,
       skipped: b.skipped === true
-    });
+    }, campus(req));
     res.json({ checkin: c });
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
@@ -45,7 +47,7 @@ export const postCheckin = async (req: AuthRequest, res: Response): Promise<void
 export const getCheckins = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = resolveStudentUserId(req, res, req.query.userId);
   if (!userId) return;
-  res.json({ checkins: listWellbeingCheckins(userId, Number(req.query.limit) || 14) });
+  res.json({ checkins: listWellbeingCheckins(userId, Number(req.query.limit) || 14, campus(req)) });
 };
 
 export const postPlan = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -53,7 +55,7 @@ export const postPlan = async (req: AuthRequest, res: Response): Promise<void> =
   if (!userId) return;
   try {
     const b = req.body ?? {};
-    const plan = createSupportPlan(userId, b.goalText, Array.isArray(b.actions) ? b.actions : [], 'manual');
+    const plan = createSupportPlan(userId, b.goalText, Array.isArray(b.actions) ? b.actions : [], 'manual', campus(req));
     res.json({ plan });
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
@@ -63,7 +65,7 @@ export const postPlan = async (req: AuthRequest, res: Response): Promise<void> =
 export const getPlans = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = resolveStudentUserId(req, res, req.query.userId);
   if (!userId) return;
-  res.json({ active: getActivePlan(userId), plans: listPlans(userId) });
+  res.json({ active: getActivePlan(userId, campus(req)), plans: listPlans(userId, 8, campus(req)) });
 };
 
 export const postActionStatus = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -86,7 +88,7 @@ export const postAdjustPlan = async (req: AuthRequest, res: Response): Promise<v
   if (!userId) return;
   try {
     const b = req.body ?? {};
-    const plan = adjustPlan(userId, Number(b.planId), b.goalText, Array.isArray(b.actions) ? b.actions : []);
+    const plan = adjustPlan(userId, Number(b.planId), b.goalText, Array.isArray(b.actions) ? b.actions : [], campus(req));
     if (!plan) {
       res.status(404).json({ error: '计划不存在' });
       return;
@@ -108,7 +110,7 @@ export const postReflection = async (req: AuthRequest, res: Response): Promise<v
       helped: b.helped,
       notHelped: b.notHelped,
       adjustNote: b.adjustNote
-    });
+    }, campus(req));
     res.json({ reflection: r });
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
@@ -118,7 +120,7 @@ export const postReflection = async (req: AuthRequest, res: Response): Promise<v
 export const getReflections = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = resolveStudentUserId(req, res, req.query.userId);
   if (!userId) return;
-  res.json({ reflections: listReflections(userId, req.query.scope as ReflectionScope | undefined) });
+  res.json({ reflections: listReflections(userId, req.query.scope as ReflectionScope | undefined, 20, campus(req)) });
 };
 
 export const getMySafetyPlan = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -136,7 +138,7 @@ export const putSafetyPlan = async (req: AuthRequest, res: Response): Promise<vo
       contacts: Array.isArray(b.contacts) ? b.contacts : [],
       coping: Array.isArray(b.coping) ? b.coping : [],
       warningSigns: Array.isArray(b.warningSigns) ? b.warningSigns : []
-    })
+    }, campus(req))
   });
 };
 

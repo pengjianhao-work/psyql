@@ -372,6 +372,49 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_resource_items_kind
         ON resource_items(kind, active);
     `
+  },
+  {
+    version: 4,
+    sql: `
+      CREATE TABLE IF NOT EXISTS campuses (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','pending','disabled')),
+        timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
+        data_region TEXT NOT NULL DEFAULT 'cn',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS campus_configs (
+        campus_id TEXT PRIMARY KEY REFERENCES campuses(id),
+        center_name TEXT NOT NULL DEFAULT '',
+        center_hours_json TEXT NOT NULL DEFAULT '{}',
+        crisis_route_json TEXT NOT NULL DEFAULT '{}',
+        theme_pack_ids_json TEXT NOT NULL DEFAULT '[]',
+        version TEXT NOT NULL DEFAULT '1',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      INSERT OR IGNORE INTO campuses (id, name, status) VALUES ('uibe', '对外经济贸易大学', 'active');
+      INSERT OR IGNORE INTO campus_configs (campus_id, center_name, crisis_route_json, version)
+        VALUES ('uibe', '', '{"mode":"fallback_national","note":"campus center info pending official confirmation"}', '2026-11-27');
+
+      ALTER TABLE mood_checkins ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE wellbeing_checkins ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE support_plans ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE plan_actions ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE practice_logs ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE reflections ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE progress_snapshots ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE safety_plans ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE user_facts ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+      ALTER TABLE resource_items ADD COLUMN campus_id TEXT NOT NULL DEFAULT 'uibe';
+
+      CREATE INDEX IF NOT EXISTS idx_wellbeing_checkins_user_campus
+        ON wellbeing_checkins(user_id, campus_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_support_plans_user_campus
+        ON support_plans(user_id, campus_id, status);
+    `
   }
 ];
 

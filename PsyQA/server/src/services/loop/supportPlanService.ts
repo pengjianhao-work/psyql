@@ -1,4 +1,5 @@
 ﻿import { getDb } from '../../db/database';
+import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 
 export type PlanStatus = 'active' | 'adjusted' | 'completed' | 'archived';
 export type ActionStatus = 'pending' | 'done' | 'partial' | 'skipped';
@@ -70,7 +71,8 @@ export function createSupportPlan(
   userId: string,
   goalText: string,
   actions: { day?: string; actionText: string }[],
-  source = 'manual'
+  source = 'manual',
+  campusId: string = DEFAULT_CAMPUS_ID
 ): SupportPlan {
   const goal = String(goalText ?? '').trim().slice(0, 200);
   if (!goal) throw new Error('周目标不能为空');
@@ -83,39 +85,38 @@ export function createSupportPlan(
   const tx = db.transaction(() => {
     const res = db
       .prepare(
-        `INSERT INTO support_plans (user_id, week_of, goal_text, status, source, created_at, updated_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?)`
+        `INSERT INTO support_plans (user_id, week_of, goal_text, status, source, created_at, updated_at, campus_id) VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`
       )
-      .run(userId, weekOf(), goal, source, ts, ts);
+      .run(userId, weekOf(), goal, source, ts, ts, campusId);
     const planId = Number(res.lastInsertRowid);
     const ins = db.prepare(
-      'INSERT INTO plan_actions (plan_id, user_id, day, action_text, status, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      'INSERT INTO plan_actions (plan_id, user_id, day, action_text, status, created_at, campus_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
     );
-    for (const a of items) ins.run(planId, userId, a.day, a.actionText, 'pending', ts);
+    for (const a of items) ins.run(planId, userId, a.day, a.actionText, 'pending', ts, campusId);
     return planId;
   });
   const planId = tx();
-  return getPlanById(userId, planId)!;
+  return getPlanById(userId, planId, campusId)!;
 }
 
-export function getActivePlan(userId: string): SupportPlan | null {
+export function getActivePlan(userId: string, campusId: string = DEFAULT_CAMPUS_ID): SupportPlan | null {
   const row = getDb()
-    .prepare("SELECT * FROM support_plans WHERE user_id = ? AND status = 'active' ORDER BY updated_at DESC, id DESC LIMIT 1")
-    .get(userId) as Record<string, unknown> | undefined;
+    .prepare("SELECT * FROM support_plans WHERE user_id = ? AND campus_id = ? AND status = 'active' ORDER BY updated_at DESC, id DESC LIMIT 1")
+    .get(userId, campusId) as Record<string, unknown> | undefined;
   return row ? mapPlan(row) : null;
 }
 
-export function getPlanById(userId: string, planId: number): SupportPlan | null {
+export function getPlanById(userId: string, planId: number, campusId: string = DEFAULT_CAMPUS_ID): SupportPlan | null {
   const row = getDb()
-    .prepare('SELECT * FROM support_plans WHERE id = ? AND user_id = ?')
-    .get(planId, userId) as Record<string, unknown> | undefined;
+    .prepare('SELECT * FROM support_plans WHERE id = ? AND user_id = ? AND campus_id = ?')
+    .get(planId, userId, campusId) as Record<string, unknown> | undefined;
   return row ? mapPlan(row) : null;
 }
 
-export function listPlans(userId: string, limit = 8): SupportPlan[] {
+export function listPlans(userId: string, limit = 8, campusId: string = DEFAULT_CAMPUS_ID): SupportPlan[] {
   const rows = getDb()
-    .prepare('SELECT * FROM support_plans WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?')
-    .all(userId, limit) as Array<Record<string, unknown>>;
+    .prepare('SELECT * FROM support_plans WHERE user_id = ? AND campus_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?')
+    .all(userId, campusId, limit) as Array<Record<string, unknown>>;
   return rows.map(mapPlan);
 }
 
@@ -156,7 +157,8 @@ export function adjustPlan(
   userId: string,
   planId: number,
   goalText: string,
-  actions: { day?: string; actionText: string }[]
+  actions: { day?: string; actionText: string }[],
+  campusId: string = DEFAULT_CAMPUS_ID
 ): SupportPlan | null {
   const db = getDb();
   const owned = db.prepare('SELECT id FROM support_plans WHERE id = ? AND user_id = ?').get(planId, userId);
@@ -164,7 +166,7 @@ export function adjustPlan(
   const ts = now();
   const tx = db.transaction(() => {
     db.prepare("UPDATE support_plans SET status = 'adjusted', updated_at = ? WHERE id = ?").run(ts, planId);
-    return createSupportPlan(userId, goalText, actions, `adjust:${planId}`);
+    return createSupportPlan(userId, goalText, actions, `adjust:${planId}`, campusId);
   });
   return tx();
 }

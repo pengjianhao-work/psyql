@@ -1,4 +1,5 @@
 ﻿import { getDb } from '../../db/database';
+import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 
 export type ReflectionScope = 'evening' | 'weekly';
 
@@ -29,7 +30,8 @@ export function addReflection(
     helped?: string;
     notHelped?: string;
     adjustNote?: string;
-  }
+  },
+  campusId: string = DEFAULT_CAMPUS_ID
 ): Reflection {
   if (input.scope !== 'evening' && input.scope !== 'weekly') throw new Error('scope 必须是 evening 或 weekly');
   const lines = (input.lines ?? []).map((l) => clean(l)).filter(Boolean).slice(0, 3);
@@ -40,21 +42,26 @@ export function addReflection(
   const ts = new Date().toISOString();
   const res = getDb()
     .prepare(
-      `INSERT INTO reflections (user_id, scope, line1, line2, line3, helped, not_helped, adjust_note, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO reflections (user_id, scope, line1, line2, line3, helped, not_helped, adjust_note, created_at, campus_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(userId, input.scope, lines[0] ?? '', lines[1] ?? '', lines[2] ?? '', helped, notHelped, adjustNote, ts);
+    .run(userId, input.scope, lines[0] ?? '', lines[1] ?? '', lines[2] ?? '', helped, notHelped, adjustNote, ts, campusId);
   return { id: Number(res.lastInsertRowid), scope: input.scope, lines, helped, notHelped, adjustNote, createdAt: ts };
 }
 
-export function listReflections(userId: string, scope?: ReflectionScope, limit = 20): Reflection[] {
+export function listReflections(
+  userId: string,
+  scope?: ReflectionScope,
+  limit = 20,
+  campusId: string = DEFAULT_CAMPUS_ID
+): Reflection[] {
   const rows = (scope
     ? getDb()
-        .prepare('SELECT * FROM reflections WHERE user_id = ? AND scope = ? ORDER BY created_at DESC, id DESC LIMIT ?')
-        .all(userId, scope, limit)
+        .prepare('SELECT * FROM reflections WHERE user_id = ? AND campus_id = ? AND scope = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+        .all(userId, campusId, scope, limit)
     : getDb()
-        .prepare('SELECT * FROM reflections WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
-        .all(userId, limit)) as Array<Record<string, unknown>>;
+        .prepare('SELECT * FROM reflections WHERE user_id = ? AND campus_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+        .all(userId, campusId, limit)) as Array<Record<string, unknown>>;
   return rows.map((r) => ({
     id: r.id as number,
     scope: r.scope as ReflectionScope,
@@ -90,21 +97,22 @@ export function getSafetyPlan(userId: string): SafetyPlan {
 /** 用户自写的安全预案：难受时联系谁 / 可以做什么 / 自己的预警信号 */
 export function upsertSafetyPlan(
   userId: string,
-  input: { contacts?: string[]; coping?: string[]; warningSigns?: string[] }
+  input: { contacts?: string[]; coping?: string[]; warningSigns?: string[] },
+  campusId: string = DEFAULT_CAMPUS_ID
 ): SafetyPlan {
   const norm = (arr?: string[]) =>
     JSON.stringify((arr ?? []).map((s) => clean(s, 120)).filter(Boolean).slice(0, 10));
   const ts = new Date().toISOString();
   getDb()
     .prepare(
-      `INSERT INTO safety_plans (user_id, contacts_json, coping_json, warning_signs_json, updated_at)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO safety_plans (user_id, contacts_json, coping_json, warning_signs_json, updated_at, campus_id)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          contacts_json = excluded.contacts_json,
          coping_json = excluded.coping_json,
          warning_signs_json = excluded.warning_signs_json,
          updated_at = excluded.updated_at`
     )
-    .run(userId, norm(input.contacts), norm(input.coping), norm(input.warningSigns), ts);
+    .run(userId, norm(input.contacts), norm(input.coping), norm(input.warningSigns), ts, campusId);
   return getSafetyPlan(userId);
 }

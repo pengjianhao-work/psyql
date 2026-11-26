@@ -1,4 +1,5 @@
 import { getDb } from '../../db/database';
+import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 
 export interface WellbeingCheckin {
   id: number;
@@ -26,7 +27,8 @@ export function createWellbeingCheckin(
     energy?: number | null;
     eventText?: string;
     skipped?: boolean;
-  }
+  },
+  campusId: string = DEFAULT_CAMPUS_ID
 ): WellbeingCheckin {
   const now = new Date().toISOString();
   const skipped = input.skipped === true;
@@ -37,8 +39,8 @@ export function createWellbeingCheckin(
   }
   const res = getDb()
     .prepare(
-      `INSERT INTO wellbeing_checkins (user_id, mood, stress, sleep_hours, energy, event_text, skipped, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO wellbeing_checkins (user_id, mood, stress, sleep_hours, energy, event_text, skipped, created_at, campus_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       userId,
@@ -48,7 +50,8 @@ export function createWellbeingCheckin(
       skipped ? null : clamp15(input.energy),
       skipped ? '' : eventText,
       skipped ? 1 : 0,
-      now
+      now,
+      campusId
     );
   return {
     id: Number(res.lastInsertRowid),
@@ -62,13 +65,17 @@ export function createWellbeingCheckin(
   };
 }
 
-export function listWellbeingCheckins(userId: string, limit = 14): WellbeingCheckin[] {
+export function listWellbeingCheckins(
+  userId: string,
+  limit = 14,
+  campusId: string = DEFAULT_CAMPUS_ID
+): WellbeingCheckin[] {
   const rows = getDb()
     .prepare(
       `SELECT id, mood, stress, sleep_hours, energy, event_text, skipped, created_at
-       FROM wellbeing_checkins WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`
+       FROM wellbeing_checkins WHERE user_id = ? AND campus_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`
     )
-    .all(userId, limit) as Array<Record<string, unknown>>;
+    .all(userId, campusId, limit) as Array<Record<string, unknown>>;
   return rows.map((r) => ({
     id: r.id as number,
     mood: String(r.mood ?? ''),

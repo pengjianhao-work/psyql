@@ -25,6 +25,8 @@ export interface AccountRecord {
   managedOrgIds?: string[];
   /** 辅导员管辖班级（与 className 匹配） */
   managedClassIds?: string[];
+  /** 租户归属；缺省视为 uibe（v0.3 单校首发） */
+  campusId?: string;
   allowSchoolTranscriptView?: boolean;
   createdAt: string;
 }
