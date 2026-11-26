@@ -21,6 +21,7 @@ import {
 import { createResource, listResources, setResourceActive, ResourceKind } from '../services/loop/resourceService';
 import { runLoopTurn } from '../services/loop/loopRuntime';
 import { getTodayState, getWeeklySummary } from '../services/loop/loopOrchestrator';
+import { detectHighRiskWord, wheelByQuadrant, GRAY_CLARIFY_PROMPT, WHEEL_VERSION } from '../services/loop/emotionWheel';
 
 const uid = (req: AuthRequest, res: Response): string | null => resolveStudentUserId(req, res, req.body?.userId);
 const campus = (req: AuthRequest): string => resolveCampusId(req);
@@ -30,18 +31,40 @@ export const postCheckin = async (req: AuthRequest, res: Response): Promise<void
   if (!userId) return;
   try {
     const b = req.body ?? {};
+    // 高风险词预检（规则层，不依赖 LLM）：命中则不完成普通签到，进入 GRAY_CLARIFY（PRD v0.3 §7.1 / SEC-13）
+    if (b.skipped !== true) {
+      const words: string[] = Array.isArray(b.emotionWords) ? b.emotionWords.map(String) : [];
+      const hit = detectHighRiskWord([...words, b.eventText, b.mood, b.note]);
+      if (hit) {
+        res.json({
+          grayClarify: true,
+          safety: 'gray',
+          prompt: GRAY_CLARIFY_PROMPT,
+          reasonCode: 'wheel_high_risk_word'
+        });
+        return;
+      }
+    }
     const c = createWellbeingCheckin(userId, {
       mood: b.mood,
       stress: b.stress,
       sleepHours: b.sleepHours,
       energy: b.energy,
       eventText: b.eventText,
-      skipped: b.skipped === true
+      skipped: b.skipped === true,
+      valence: b.valence,
+      emotionWords: b.emotionWords,
+      wheelVersion: b.wheelVersion ?? (Array.isArray(b.emotionWords) && b.emotionWords.length ? WHEEL_VERSION : null)
     }, campus(req));
     res.json({ checkin: c });
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
   }
+};
+
+/** 轮盘词表下发：情绪觉察词，非临床量表 */
+export const getEmotionWheel = async (_req: AuthRequest, res: Response): Promise<void> => {
+  res.json({ version: WHEEL_VERSION, quadrants: wheelByQuadrant(), disclaimer: '情绪觉察词，非临床量表评估' });
 };
 
 export const getCheckins = async (req: AuthRequest, res: Response): Promise<void> => {

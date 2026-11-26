@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import {
   postCheckin,
   getCheckins,
@@ -15,6 +15,7 @@ import {
   patchResource,
   postCompanion,
   getToday,
+  getEmotionWheel,
   getWeekSummary
 } from '../controllers/loopController';
 import { attachAuth, requireAuth, requireRole, requireStudentAccess, assertSelfUserId } from '../middleware/authMiddleware';
@@ -39,4 +40,5 @@ loopRouter.post('/resources', requireRole('counselor', 'admin'), postResource);
 loopRouter.patch('/resources/:id', requireRole('counselor', 'admin'), patchResource);
 loopRouter.post('/companion', ...studentApi, postCompanion);
 loopRouter.get('/today', ...studentApi, getToday);
+loopRouter.get('/emotion-wheel', ...studentApi, getEmotionWheel);
 loopRouter.get('/summary', ...studentApi, getWeekSummary);

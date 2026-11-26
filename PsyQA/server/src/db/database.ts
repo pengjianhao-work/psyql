@@ -415,6 +415,14 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_support_plans_user_campus
         ON support_plans(user_id, campus_id, status);
     `
+  },
+  {
+    version: 5,
+    sql: `
+      ALTER TABLE wellbeing_checkins ADD COLUMN valence INTEGER;
+      ALTER TABLE wellbeing_checkins ADD COLUMN emotion_words TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE wellbeing_checkins ADD COLUMN wheel_version TEXT;
+    `
   }
 ];
 
