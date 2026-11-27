@@ -140,3 +140,73 @@ describe('schoolLoopWeatherService：闭环使用聚合', () => {
     expect(gy.metrics).toBeNull();
   });
 });
+
+
+describe('SEC-14 跨租户聚合：他校数据既不进入也不计分母', () => {
+  beforeAll(() => {
+    process.env.PSYQA_DB_PATH = ':memory:';
+    closeDb();
+  });
+  beforeEach(() => {
+    closeDb();
+    const db = getDb();
+    for (const t of ['wellbeing_checkins', 'support_plans', 'plan_actions', 'reflections']) {
+      db.prepare(`DELETE FROM ${t}`).run();
+    }
+    loadAccountsMock.mockReset();
+  });
+  afterAll(() => {
+    closeDb();
+  });
+
+  test('uibe 管理员看不到他校学生的任何聚合计数', async () => {
+    // 6 个他校（campus B）学生 + 6 条他校签到：若泄漏会凑满 k>=5 并出明细
+    const bIds = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'];
+    loadAccountsMock.mockResolvedValue({
+      users: bIds.map((id) => ({ ...makeStudent(id, ORG_X), campusId: 'campus-b' }))
+    });
+    const db = getDb();
+    const ins = db.prepare(
+      "INSERT INTO wellbeing_checkins(user_id, mood, stress, energy, skipped, created_at, campus_id) VALUES (?,?,?,?,0,?,'campus-b')"
+    );
+    bIds.forEach((id) => ins.run(id, '紧张', 4, 2, daysAgo(1)));
+
+    const w = await buildSchoolLoopWeather(makeViewer('admin'));
+    // uibe 视角：范围内一个学生都没有 → 无任何组、总计为 0
+    expect(w.total.participants).toBe(0);
+    expect(w.total.checkins30d).toBe(0);
+    expect(w.groups.every((g) => g.participants === 0)).toBe(true);
+  });
+
+  test('他校学生不计入本院系 k 匿名分母', async () => {
+    // 4 个 uibe 学生（不足以过 k=5）+ 4 个 B 校学生同院系：若 B 学生混入分母，小样本抑制会被错误击穿
+    const aIds = ['a1', 'a2', 'a3', 'a4'];
+    const bIds = ['b1', 'b2', 'b3', 'b4'];
+    loadAccountsMock.mockResolvedValue({
+      users: [
+        ...aIds.map((id) => makeStudent(id, ORG_X)),
+        ...bIds.map((id) => ({ ...makeStudent(id, ORG_X), campusId: 'campus-b' }))
+      ]
+    });
+    const db = getDb();
+    const insA = db.prepare(
+      "INSERT INTO wellbeing_checkins(user_id, mood, stress, energy, skipped, created_at, campus_id) VALUES (?,?,?,?,0,?,'uibe')"
+    );
+    aIds.forEach((id) => insA.run(id, '平静', 3, 2, daysAgo(1)));
+    const insB = db.prepare(
+      "INSERT INTO wellbeing_checkins(user_id, mood, stress, energy, skipped, created_at, campus_id) VALUES (?,?,?,?,0,?,'campus-b')"
+    );
+    bIds.forEach((id) => insB.run(id, '紧张', 4, 2, daysAgo(1)));
+
+    const w = await buildSchoolLoopWeather(makeViewer('admin'));
+    const gx = w.groups.find((g) => g.groupKey === ORG_X);
+    // 组内只有 4 个本租户学生 → k<5 → 明细必须被抑制（metrics 为空）
+    if (gx) {
+      expect(gx.kOk).toBe(false);
+      expect(gx.metrics).toBeNull();
+    } else {
+      // 组可能整个不出现——同样满足「无明细泄漏」
+      expect(w.total.checkins30d).toBe(0);
+    }
+  });
+});

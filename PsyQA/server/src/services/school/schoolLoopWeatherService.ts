@@ -123,25 +123,28 @@ export async function buildSchoolLoopWeather(user: PublicAccount): Promise<Schoo
   const db = getDb();
 
   const accounts = (await loadAccounts()).users;
+  // 租户边界（SEC-14）：先按辅导员/管理员本 tenant 过滤学生，再做院系授权与 k<5 抑制——
+  // 任何情况下他校学生既不进入聚合也不计入分母。账号无 campusId 即 uibe（身份边界归一规则）。
+  const userCampus = user.campusId ?? 'uibe';
   const students = accounts.filter(
-    (a): a is AccountRecord => a.role === 'student' && canAccessStudent(user, a)
+    (a): a is AccountRecord => a.role === 'student' && (a.campusId ?? 'uibe') === userCampus && canAccessStudent(user, a)
   );
   const orgIds = [...new Set(students.map((s) => s.orgId || 'default'))].sort();
   const userOrg = new Map(students.map((s) => [s.id, s.orgId || 'default']));
   const inScope = (uid: string) => userOrg.has(uid);
 
   const checkins = (db
-    .prepare('SELECT user_id, stress, energy FROM wellbeing_checkins WHERE created_at >= ? AND skipped = 0')
-    .all(cutoff) as MetricRow[]).filter((r) => inScope(r.user_id));
+    .prepare('SELECT user_id, stress, energy FROM wellbeing_checkins WHERE created_at >= ? AND skipped = 0 AND campus_id = ?')
+    .all(cutoff, userCampus) as MetricRow[]).filter((r) => inScope(r.user_id));
   const actions = (db
-    .prepare('SELECT user_id, status FROM plan_actions WHERE created_at >= ?')
-    .all(cutoff) as ActionRow[]).filter((r) => inScope(r.user_id));
+    .prepare('SELECT user_id, status FROM plan_actions WHERE created_at >= ? AND campus_id = ?')
+    .all(cutoff, userCampus) as ActionRow[]).filter((r) => inScope(r.user_id));
   const plans = (db
-    .prepare('SELECT user_id, status, source FROM support_plans WHERE created_at >= ?')
-    .all(cutoff) as PlanRow[]).filter((r) => inScope(r.user_id));
+    .prepare('SELECT user_id, status, source FROM support_plans WHERE created_at >= ? AND campus_id = ?')
+    .all(cutoff, userCampus) as PlanRow[]).filter((r) => inScope(r.user_id));
   const reflections = (db
-    .prepare('SELECT user_id FROM reflections WHERE created_at >= ?')
-    .all(cutoff) as ReflRow[]).filter((r) => inScope(r.user_id));
+    .prepare('SELECT user_id FROM reflections WHERE created_at >= ? AND campus_id = ?')
+    .all(cutoff, userCampus) as ReflRow[]).filter((r) => inScope(r.user_id));
 
   const scope = user.role === 'admin' ? '全校' : orgIds.map(orgLabel).join('、') || '本院系';
 
