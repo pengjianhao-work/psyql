@@ -12,6 +12,7 @@ import {
   type LoopWeeklySummary
 } from '../api/loop';
 import { InsightsPanelShell } from '../components/InsightsPanelShell';
+import { EmotionWheel } from '../components/EmotionWheel';
 
 const STATUS_LABEL: Record<string, string> = { pending: '待做', done: '完成', partial: '部分', skipped: '跳过' };
 
@@ -28,6 +29,10 @@ export function LoopWorkspace({ userId }: { userId: string }) {
   const [companionText, setCompanionText] = useState('');
   const [turn, setTurn] = useState<LoopTurnResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wheelWords, setWheelWords] = useState<string[]>([]);
+  const [wheelValence, setWheelValence] = useState<number | null>(null);
+  const [wheelVersion, setWheelVersion] = useState<string | null>(null);
+  const [grayPrompt, setGrayPrompt] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -65,10 +70,19 @@ export function LoopWorkspace({ userId }: { userId: string }) {
               <p className="loop-next-step">{today.nextStep}</p>
               {!today.checkin ? (
                 <div className="loop-checkin-form">
+                  <EmotionWheel
+                    selected={wheelWords}
+                    disabled={busy}
+                    onChange={(words, valence, version) => {
+                      setWheelWords(words);
+                      setWheelValence(valence);
+                      setWheelVersion(version);
+                    }}
+                  />
                   <input
                     value={mood}
                     onChange={(e) => setMood(e.target.value)}
-                    placeholder="现在的心情（一个词就行）"
+                    placeholder="也可以自己写个词（可选）"
                     maxLength={30}
                   />
                   <label>
@@ -85,7 +99,31 @@ export function LoopWorkspace({ userId }: { userId: string }) {
                     <button
                       className="submit-btn"
                       disabled={busy}
-                      onClick={() => void run(() => postCheckin(userId, { mood, stress, eventText }))}
+                      onClick={() =>
+                        void (async () => {
+                          setBusy(true);
+                          try {
+                            const r = await postCheckin(userId, {
+                              mood,
+                              stress,
+                              eventText,
+                              ...(wheelWords.length
+                                ? { emotionWords: wheelWords, valence: wheelValence, wheelVersion }
+                                : {})
+                            });
+                            if (r.grayClarify) {
+                              setGrayPrompt(r.prompt || '你写的状态让我有点担心。');
+                              return;
+                            }
+                            setGrayPrompt('');
+                            await refresh();
+                          } catch {
+                            setError('操作失败，稍后再试');
+                          } finally {
+                            setBusy(false);
+                          }
+                        })()
+                      }
                     >
                       签到
                     </button>
@@ -93,11 +131,32 @@ export function LoopWorkspace({ userId }: { userId: string }) {
                       今天跳过
                     </button>
                   </div>
+                  {grayPrompt && (
+                    <div className="loop-gray-clarify" role="alert">
+                      <p><strong>{grayPrompt}</strong></p>
+                      <p>
+                        如果现在有伤害自己的念头，请马上拨打全国心理援助热线{' '}
+                        <a href="tel:4001619995">400-161-9995</a>，或马上联系身边可信的人、学校心理中心。
+                      </p>
+                      <p className="loop-muted">如果只是在表达情绪，可以修改上面的文字后再签到。</p>
+                      <button type="button" onClick={() => setGrayPrompt('')}>
+                        知道了，我来改改
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
-                <p className="loop-checkin-done">
-                  {today.checkin.skipped ? '今天选择了跳过，也算数。' : `已签到：${today.checkin.mood || '—'}，压力 ${today.checkin.stress ?? '—'}/5`}
-                </p>
+                <div className="loop-checkin-done">
+                  {today.checkin.skipped ? (
+                    <p>今天选择了跳过，也算数。</p>
+                  ) : (
+                    <p>
+                      已签到：
+                      {today.checkin.emotionWords?.length ? `${today.checkin.emotionWords.join('、')} · ` : ''}
+                      {today.checkin.mood || '—'}，压力 {today.checkin.stress ?? '—'}/5
+                    </p>
+                  )}
+                </div>
               )}
 
               {today.plan ? (

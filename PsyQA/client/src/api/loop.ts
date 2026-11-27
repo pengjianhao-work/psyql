@@ -18,6 +18,24 @@ export interface LoopCheckin {
   eventText: string;
   skipped: boolean;
   createdAt: string;
+  valence?: number | null;
+  emotionWords?: string[];
+  wheelVersion?: string | null;
+}
+
+export interface LoopEmotionWheel {
+  version: string;
+  quadrants: Record<string, string[]>;
+  disclaimer: string;
+}
+
+/** 签到响应：命中高风险词时不落库，返回 GRAY_CLARIFY 引导（PRD v0.3 SEC-13） */
+export interface LoopCheckinResult {
+  checkin?: LoopCheckin;
+  grayClarify?: boolean;
+  safety?: string;
+  prompt?: string;
+  reasonCode?: string;
 }
 
 export interface LoopPlanAction {
@@ -74,7 +92,10 @@ export interface LoopTurnResult {
 }
 
 export const postCheckin = (userId: string, body: Record<string, unknown>) =>
-  loopApi.post('/checkin', { userId, ...body }).then((r) => r.data.checkin as LoopCheckin);
+  loopApi.post('/checkin', { userId, ...body }).then((r) => r.data as LoopCheckinResult);
+
+export const fetchEmotionWheel = () =>
+  loopApi.get('/emotion-wheel').then((r) => r.data as LoopEmotionWheel);
 
 export const fetchToday = (userId: string) =>
   loopApi.get('/today', { params: { userId } }).then((r) => r.data as LoopTodayState);

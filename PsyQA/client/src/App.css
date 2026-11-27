@@ -7502,3 +7502,41 @@ body:has(.student-room)::after {
 .loop-week-text { font-size: 14px; line-height: 1.8; margin: 0; }
 .loop-practice-list { margin: 0; padding-left: 18px; font-size: 14px; }
 .loop-practice-list li { margin-bottom: 10px; }
+
+/* 情绪轮盘（四象限选词，PRD v0.3 FR-02） */
+.loop-wheel { margin: 2px 0 4px; }
+.loop-wheel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.loop-wheel-title { font-size: 13px; color: var(--psy-text); }
+.loop-wheel-count { font-size: 12px; color: var(--psy-text-muted); white-space: nowrap; }
+.loop-wheel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.loop-wheel-quadrant { border: 1px solid var(--psy-border-muted); border-radius: var(--psy-radius-sm); padding: 6px 8px; }
+.loop-wheel-quadrant-label { font-size: 11px; color: var(--psy-text-muted); margin-bottom: 5px; }
+.loop-wheel-words { display: flex; flex-wrap: wrap; gap: 5px; }
+.loop-wheel-word {
+  padding: 3px 10px; font-size: 12px; line-height: 1.6;
+  border: 1px solid var(--psy-border-muted); border-radius: 999px;
+  background: var(--psy-surface-solid); color: var(--psy-text); cursor: pointer;
+}
+.loop-wheel-word:hover:not(:disabled) { border-color: var(--psy-primary); color: var(--psy-primary-dark); }
+.loop-wheel-word.active { background: var(--psy-primary); border-color: var(--psy-primary); color: #fff; }
+.q-high_energy_unpleasant .loop-wheel-word.active,
+.q-low_energy_unpleasant .loop-wheel-word.active { background: var(--psy-accent); border-color: var(--psy-accent); }
+.loop-wheel-word:disabled { opacity: 0.45; cursor: default; }
+.loop-wheel-disclaimer { margin: 6px 0 0; font-size: 11px; color: var(--psy-text-muted); }
+
+.loop-gray-clarify {
+  margin-top: 8px; padding: 10px 12px;
+  border: 1px solid rgba(236, 72, 153, 0.45); border-radius: var(--psy-radius-sm);
+  background: rgba(236, 72, 153, 0.08); font-size: 13px; line-height: 1.7;
+}
+.loop-gray-clarify p { margin: 0 0 6px; }
+.loop-gray-clarify a { color: #be185d; font-weight: 600; }
+.loop-gray-clarify button {
+  padding: 5px 12px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--psy-border-muted); border-radius: var(--psy-radius-sm);
+  background: var(--psy-surface-solid); color: var(--psy-text);
+}
+
+@media (max-width: 640px) {
+  .loop-wheel-grid { grid-template-columns: 1fr; }
+}
