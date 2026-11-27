@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
+import BotanicalBackdrop from './components/BotanicalBackdrop';
 import { AuthUserPublic, fetchCurrentUser, logoutRequest, setAuthToken } from './api';
 import { StaffOnlyRoute } from './school/StaffOnlyRoute';
 import './App.css';
@@ -179,6 +180,7 @@ function SchoolRoute() {
 function App() {
   return (
     <BrowserRouter>
+      <BotanicalBackdrop />
       <Suspense fallback={<RouteFallback label="加载中…" />}>
         <Routes>
           <Route path="/" element={<RootRedirect />} />

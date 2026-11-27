@@ -7,6 +7,7 @@ import {
   fetchRuntimeHealth
 } from '../api';
 import '../pages/login-sandplay.css';
+import BotanicalBackdrop from './BotanicalBackdrop';
 
 type Mode = 'login' | 'register';
 
@@ -74,6 +75,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({ onLoggedIn, onGuest }) =
 
   return (
     <div className="login-overlay login-sandplay">
+      <BotanicalBackdrop />
       <div className="login-card">
         <div className="login-brand">
           <div className="login-brand-icon" aria-hidden="true">
