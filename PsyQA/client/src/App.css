@@ -1405,7 +1405,7 @@
 
 .viz-gauge-svg {
   width: 100%;
-  max-width: 180px;
+  max-width: 235px;
   display: block;
   margin: 0 auto;
 }
@@ -3151,7 +3151,7 @@
   position: absolute;
   top: -40%;
   right: -10%;
-  width: 180px;
+  width: 235px;
   height: 180px;
   background: rgba(255, 255, 255, 0.12);
   border-radius: 50%;
@@ -7596,39 +7596,58 @@ input[type='range'] { accent-color: var(--psy-primary); }
   border: 1px solid var(--psy-border-muted); border-radius: 999px;
   background: var(--psy-surface-solid); color: var(--psy-text);
 }
-/* ===== 植物线条背景：手写 SVG 线稿铺全局，z-index -1 沉到内容之下 ===== */
+/* ===== 水彩植物背景：素材提取自设计稿，multiply 混合+羽化融入底色，z-index -1 沉到内容之下 ===== */
 .botanical-backdrop {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  color: var(--psy-primary);
+  overflow: hidden;
 }
 
-.botanical-backdrop svg {
+.bb-leaf {
   position: absolute;
-  display: block;
+  mix-blend-mode: multiply;
+  opacity: 0.9;
+  user-select: none;
 }
 
-.botanical-backdrop .bb-tl { top: 0; left: 0; }
-.botanical-backdrop .bb-br { bottom: 0; right: 0; }
-.botanical-backdrop .bb-tr { top: 0; right: 0; }
-.botanical-backdrop .bb-bl { bottom: 0; left: 0; }
-
-.botanical-stem {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  opacity: 0.2;
+.bb-tl {
+  top: -30px;
+  left: -26px;
+  width: 250px;
+  -webkit-mask-image: linear-gradient(to right, #000 52%, transparent 92%), linear-gradient(to bottom, #000 52%, transparent 92%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, #000 52%, transparent 92%), linear-gradient(to bottom, #000 52%, transparent 92%);
+  mask-composite: intersect;
 }
 
-.botanical-stem-thin {
-  stroke-width: 1.4;
-  opacity: 0.14;
+.bb-tr {
+  top: -30px;
+  right: -26px;
+  width: 250px;
+  -webkit-mask-image: linear-gradient(to left, #000 52%, transparent 92%), linear-gradient(to bottom, #000 52%, transparent 92%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to left, #000 52%, transparent 92%), linear-gradient(to bottom, #000 52%, transparent 92%);
+  mask-composite: intersect;
 }
 
-.botanical-leaf {
-  fill: currentColor;
-  opacity: 0.08;
+.bb-bl {
+  bottom: -24px;
+  left: -24px;
+  width: 235px;
+  -webkit-mask-image: linear-gradient(to right, #000 52%, transparent 92%), linear-gradient(to top, #000 52%, transparent 92%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, #000 52%, transparent 92%), linear-gradient(to top, #000 52%, transparent 92%);
+  mask-composite: intersect;
+}
+
+.bb-br {
+  bottom: -24px;
+  right: -24px;
+  width: 235px;
+  -webkit-mask-image: linear-gradient(to left, #000 52%, transparent 92%), linear-gradient(to top, #000 52%, transparent 92%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to left, #000 52%, transparent 92%), linear-gradient(to top, #000 52%, transparent 92%);
+  mask-composite: intersect;
 }
