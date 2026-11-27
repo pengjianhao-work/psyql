@@ -22,6 +22,15 @@ import { createResource, listResources, setResourceActive, ResourceKind } from '
 import { runLoopTurn } from '../services/loop/loopRuntime';
 import { getTodayState, getWeeklySummary } from '../services/loop/loopOrchestrator';
 import { setGlowEnabled } from '../services/loop/glowService';
+import {
+  createThemePack,
+  getCampusConfigView,
+  getThemePack,
+  listForStudent,
+  setThemePackOptIn,
+  transitionThemePack,
+  ThemePackAction
+} from '../services/loop/themePackService';
 import { detectHighRiskWord, wheelByQuadrant, GRAY_CLARIFY_PROMPT, WHEEL_VERSION } from '../services/loop/emotionWheel';
 
 const uid = (req: AuthRequest, res: Response): string | null => resolveStudentUserId(req, res, req.body?.userId);
@@ -217,4 +226,86 @@ export const putPreferences = async (req: AuthRequest, res: Response): Promise<v
   }
   setGlowEnabled(userId, enabled);
   res.json({ glowEnabled: enabled });
+};
+
+/** 主题包发现列表（学生，FR-15）：published + 窗口内 + 本 campus，附 opt-in 状态 */
+export const getThemePacks = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = resolveStudentUserId(req, res, req.query.userId as string | undefined);
+  if (!userId) return;
+  res.json({ themePacks: listForStudent(userId, campus(req)) });
+};
+
+/** opt-in/out：默认关闭，用户主动开启，可随时关闭；不产生任何「错过」提示 */
+export const putThemePackOptIn = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = uid(req, res);
+  if (!userId) return;
+  const pack = getThemePack(String(req.params.id ?? ''));
+  if (!pack || pack.campusId !== campus(req) || pack.status !== 'published') {
+    res.status(404).json({ error: '主题包不存在或未发布' });
+    return;
+  }
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') {
+    res.status(400).json({ error: 'enabled 需要是布尔值' });
+    return;
+  }
+  setThemePackOptIn(userId, pack.id, enabled);
+  res.json({ enabled });
+};
+
+/** 审核面（counselor/admin）：建草稿，文案词表在 service 层断言 */
+export const postThemePack = async (req: AuthRequest, res: Response): Promise<void> => {
+  const actor = req.authUser;
+  if (!actor) {
+    res.status(401).json({ error: '未登录' });
+    return;
+  }
+  try {
+    const b = req.body ?? {};
+    const pack = createThemePack(
+      {
+        id: String(b.id ?? ''),
+        themeKey: String(b.themeKey ?? ''),
+        title: String(b.title ?? ''),
+        normalizingCopy: String(b.normalizingCopy ?? ''),
+        microActions: Array.isArray(b.microActions) ? b.microActions.map(String) : [],
+        resource: {
+          title: String(b.resource?.title ?? ''),
+          body: String(b.resource?.body ?? ''),
+          sourceRef: String(b.resource?.sourceRef ?? '')
+        },
+        windowStart: b.windowStart ?? null,
+        windowEnd: b.windowEnd ?? null
+      },
+      campus(req),
+      actor.id
+    );
+    res.json({ themePack: pack });
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+};
+
+/** 状态机转换：submit/publish/reject/archive；跨租户 403 且落审计（SEC-18） */
+export const postThemePackTransition = async (req: AuthRequest, res: Response): Promise<void> => {
+  const actor = req.authUser;
+  if (!actor) {
+    res.status(401).json({ error: '未登录' });
+    return;
+  }
+  try {
+    const pack = transitionThemePack(String(req.params.id ?? ''), req.body?.action as ThemePackAction, actor.id, campus(req));
+    if (!pack) {
+      res.status(403).json({ error: '无权操作其他租户的主题包' });
+      return;
+    }
+    res.json({ themePack: pack });
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+};
+
+/** campus-config 下发（M1 门禁）：center 信息 + 当前窗口内已发布主题包 id */
+export const getCampusConfig = async (req: AuthRequest, res: Response): Promise<void> => {
+  res.json(getCampusConfigView(campus(req)));
 };

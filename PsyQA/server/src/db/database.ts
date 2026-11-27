@@ -429,6 +429,59 @@ const MIGRATIONS: { version: number; sql: string }[] = [
     sql: `
       ALTER TABLE accounts ADD COLUMN glow_enabled INTEGER NOT NULL DEFAULT 1;
     `
+  },
+  {
+    version: 7,
+    sql: `
+      CREATE TABLE IF NOT EXISTS theme_packs (
+        id TEXT PRIMARY KEY,
+        campus_id TEXT NOT NULL,
+        theme_key TEXT NOT NULL,
+        title TEXT NOT NULL,
+        normalizing_copy TEXT NOT NULL,
+        micro_actions_json TEXT NOT NULL DEFAULT '[]',
+        resource_json TEXT NOT NULL DEFAULT '{}',
+        window_start TEXT,
+        window_end TEXT,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','in_review','published','archived')),
+        version INTEGER NOT NULL DEFAULT 1,
+        reviewed_by TEXT,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_theme_packs_campus ON theme_packs(campus_id, status);
+
+      CREATE TABLE IF NOT EXISTS theme_pack_optins (
+        user_id TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, pack_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS theme_pack_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pack_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        actor_campus TEXT NOT NULL,
+        action TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      INSERT OR IGNORE INTO theme_packs (id, campus_id, theme_key, title, normalizing_copy, micro_actions_json, resource_json, window_start, window_end, status, version, created_at, updated_at) VALUES
+      ('uibe-autumn-recruitment', 'uibe', 'autumn_recruitment', '秋招与实习季',
+       '秋招季投简历、等结果、面试连轴转，感到疲惫和不确定的人很多——这些感受很常见，不代表你不够好。',
+       '["每天挑一个固定时段查看招聘消息，其余时间让它休息","面试前做三次慢呼吸，吸气四拍、呼气六拍"]',
+       '{"title":"正念呼吸放松练习","body":"跟着节奏做几分钟慢呼吸，面试或等结果前都可以用。","sourceRef":"psyqa-resource:breathing-exercise"}',
+       '2026-09-01', '2026-11-30', 'draft', 1, datetime('now'), datetime('now')),
+      ('uibe-finals-week', 'uibe', 'finals_week', '期末周陪伴',
+       '期末周任务密、节奏紧，很多人都会有睡不够、心里发紧的时候——这是压力下的常见反应，慢慢来，一件一件就好。',
+       '["睡前十分钟放下手机，给大脑一个下班的信号","把复习任务切成二十五分钟的小块，一次只做一块"]',
+       '{"title":"纸上头脑清空练习","body":"睡前把脑子里转的事写在纸上，明天再处理。","sourceRef":"psyqa-resource:brain-dump"}',
+       '2026-12-10', '2027-01-20', 'draft', 1, datetime('now'), datetime('now'));
+    `
   }
 ];
 

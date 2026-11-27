@@ -12,6 +12,7 @@
 import { getDb } from '../../db/database';
 import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 import { computeGlow, glowWeekStart, isGlowEnabled, type GlowState } from './glowService';
+import { activeForToday, type ThemePack } from './themePackService';
 import { listWellbeingCheckins, type WellbeingCheckin } from './checkinService';
 import { getActivePlan, type SupportPlan } from './supportPlanService';
 
@@ -36,6 +37,8 @@ export interface TodayState {
   nextStep: string;
   /** 微光反馈（FR-16）：用户关闭后此字段整个不下发 */
   glow?: GlowState;
+  /** 主题卡（FR-15）：仅用户 opt-in 且在窗口内时下发；未开启/关闭后字段整个不出现 */
+  themePacks?: ThemePack[];
 }
 
 export function getTodayState(userId: string, today = dayKey(), campusId: string = DEFAULT_CAMPUS_ID): TodayState {
@@ -75,6 +78,8 @@ export function getTodayState(userId: string, today = dayKey(), campusId: string
   if (isGlowEnabled(userId)) {
     state.glow = computeGlow(userId, campusId, glowWeekStart(new Date(`${today}T12:00:00Z`)));
   }
+  const packs = activeForToday(userId, campusId, today);
+  if (packs.length) state.themePacks = packs;
   return state;
 }
 
