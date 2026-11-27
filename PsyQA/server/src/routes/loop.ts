@@ -1,4 +1,4 @@
-﻿import { Router } from 'express';
+import { Router } from 'express';
 import {
   postCheckin,
   getCheckins,
@@ -16,7 +16,8 @@ import {
   postCompanion,
   getToday,
   getEmotionWheel,
-  getWeekSummary
+  getWeekSummary,
+  putPreferences
 } from '../controllers/loopController';
 import { attachAuth, requireAuth, requireRole, requireStudentAccess, assertSelfUserId } from '../middleware/authMiddleware';
 
@@ -42,3 +43,4 @@ loopRouter.post('/companion', ...studentApi, postCompanion);
 loopRouter.get('/today', ...studentApi, getToday);
 loopRouter.get('/emotion-wheel', ...studentApi, getEmotionWheel);
 loopRouter.get('/summary', ...studentApi, getWeekSummary);
+loopRouter.put('/preferences', ...studentApi, putPreferences);

@@ -10,6 +10,8 @@
  * 全部确定性聚合，不依赖 LLM。
  */
 import { getDb } from '../../db/database';
+import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
+import { computeGlow, glowWeekStart, isGlowEnabled, type GlowState } from './glowService';
 import { listWellbeingCheckins, type WellbeingCheckin } from './checkinService';
 import { getActivePlan, type SupportPlan } from './supportPlanService';
 
@@ -32,10 +34,12 @@ export interface TodayState {
   todayActions: { id: number; text: string; status: string }[];
   eveningReflectionDone: boolean;
   nextStep: string;
+  /** 微光反馈（FR-16）：用户关闭后此字段整个不下发 */
+  glow?: GlowState;
 }
 
-export function getTodayState(userId: string, today = dayKey()): TodayState {
-  const checkin = listWellbeingCheckins(userId, 14).find((c) => c.createdAt.slice(0, 10) === today) ?? null;
+export function getTodayState(userId: string, today = dayKey(), campusId: string = DEFAULT_CAMPUS_ID): TodayState {
+  const checkin = listWellbeingCheckins(userId, 14, campusId).find((c) => c.createdAt.slice(0, 10) === today) ?? null;
   const plan = getActivePlan(userId);
   const db = getDb();
   const reflectionDone = !!db
@@ -60,7 +64,7 @@ export function getTodayState(userId: string, today = dayKey()): TodayState {
     nextStep = '要不要为这周定一个小目标？一个就够。';
   }
 
-  return {
+  const state: TodayState = {
     date: today,
     checkin,
     plan: plan ? { id: plan.id, goal: plan.goalText, weekOf: plan.weekOf } : null,
@@ -68,6 +72,10 @@ export function getTodayState(userId: string, today = dayKey()): TodayState {
     eveningReflectionDone: reflectionDone,
     nextStep
   };
+  if (isGlowEnabled(userId)) {
+    state.glow = computeGlow(userId, campusId, glowWeekStart(new Date(`${today}T12:00:00Z`)));
+  }
+  return state;
 }
 
 export interface WeekMetrics {

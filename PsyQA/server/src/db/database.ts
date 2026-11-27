@@ -423,6 +423,12 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       ALTER TABLE wellbeing_checkins ADD COLUMN emotion_words TEXT NOT NULL DEFAULT '[]';
       ALTER TABLE wellbeing_checkins ADD COLUMN wheel_version TEXT;
     `
+  },
+  {
+    version: 6,
+    sql: `
+      ALTER TABLE accounts ADD COLUMN glow_enabled INTEGER NOT NULL DEFAULT 1;
+    `
   }
 ];
 

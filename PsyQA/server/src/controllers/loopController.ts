@@ -1,4 +1,4 @@
-﻿import { Response } from 'express';
+import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { resolveStudentUserId } from '../utils/resolveUserId';
 import { resolveCampusId } from '../utils/campus';
@@ -21,6 +21,7 @@ import {
 import { createResource, listResources, setResourceActive, ResourceKind } from '../services/loop/resourceService';
 import { runLoopTurn } from '../services/loop/loopRuntime';
 import { getTodayState, getWeeklySummary } from '../services/loop/loopOrchestrator';
+import { setGlowEnabled } from '../services/loop/glowService';
 import { detectHighRiskWord, wheelByQuadrant, GRAY_CLARIFY_PROMPT, WHEEL_VERSION } from '../services/loop/emotionWheel';
 
 const uid = (req: AuthRequest, res: Response): string | null => resolveStudentUserId(req, res, req.body?.userId);
@@ -193,7 +194,7 @@ export const postCompanion = async (req: AuthRequest, res: Response): Promise<vo
 export const getToday = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = resolveStudentUserId(req, res, req.query.userId as string | undefined);
   if (!userId) return;
-  res.json(getTodayState(userId));
+  res.json(getTodayState(userId, undefined, campus(req)));
 };
 
 export const getWeekSummary = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -203,4 +204,17 @@ export const getWeekSummary = async (req: AuthRequest, res: Response): Promise<v
     ? req.query.weekOf
     : undefined;
   res.json(getWeeklySummary(userId, weekOf));
+};
+
+/** 闭环偏好设置（目前只有微光开关，FR-16 可关闭断言） */
+export const putPreferences = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = uid(req, res);
+  if (!userId) return;
+  const enabled = req.body?.glowEnabled;
+  if (typeof enabled !== 'boolean') {
+    res.status(400).json({ error: 'glowEnabled 需要是布尔值' });
+    return;
+  }
+  setGlowEnabled(userId, enabled);
+  res.json({ glowEnabled: enabled });
 };
