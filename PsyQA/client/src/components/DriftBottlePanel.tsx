@@ -90,34 +90,36 @@ export const DriftBottlePanel: React.FC<DriftBottlePanelProps> = ({ userId }) =>
           onChange={(e) => setBody(e.target.value)}
         />
         <div className="bottle-actions">
-          <select
-            className="bottle-mood-select"
-            value={moodTag}
-            onChange={(e) => setMoodTag(e.target.value)}
-          >
-            <option value="">心情（可选）</option>
+          <div className="bottle-mood-capsules" role="group" aria-label="心情（可选）">
             {MOOD_OPTIONS.map((option) => (
-              <option key={option} value={option}>
+              <button
+                key={option}
+                type="button"
+                className={`bottle-mood-cap${moodTag === option ? ' active' : ''}`}
+                onClick={() => setMoodTag(moodTag === option ? '' : option)}
+              >
                 {option}
-              </option>
+              </button>
             ))}
-          </select>
-          <button
-            type="button"
-            className="agent-profile-btn small"
-            disabled={busy !== null || !body.trim()}
-            onClick={() => void handleThrow()}
-          >
-            {busy === 'throw' ? '扔出中…' : '扔一个瓶子'}
-          </button>
-          <button
-            type="button"
-            className="agent-profile-btn small"
-            disabled={busy !== null}
-            onClick={() => void handlePick()}
-          >
-            {busy === 'pick' ? '打捞中…' : '捞一个瓶子'}
-          </button>
+          </div>
+          <div className="bottle-btn-row">
+            <button
+              type="button"
+              className="bottle-btn-primary"
+              disabled={busy !== null || !body.trim()}
+              onClick={() => void handleThrow()}
+            >
+              {busy === 'throw' ? '扔出中…' : '扔一个瓶子'}
+            </button>
+            <button
+              type="button"
+              className="bottle-btn-secondary"
+              disabled={busy !== null}
+              onClick={() => void handlePick()}
+            >
+              {busy === 'pick' ? '打捞中…' : '捞一个瓶子'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -138,6 +140,11 @@ export const DriftBottlePanel: React.FC<DriftBottlePanelProps> = ({ userId }) =>
           ) : (
             <>
               <div className="bottle-card-head">
+                <svg className="bottle-glyph" viewBox="0 0 24 32" width="18" height="24" aria-hidden="true">
+                  <path d="M10 2h4v4h-4z" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+                  <path d="M9 6c-2.5 1.5-4 4.5-4 8v12c0 2.2 1.8 4 4 4h6c2.2 0 4-1.8 4-4V14c0-3.5-1.5-6.5-4-8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
+                  <path d="M8 18c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+                </svg>
                 <span className="bottle-card-label">捞到一只瓶子</span>
                 {received.bottle.mood_tag && (
                   <span className="group-tag">{received.bottle.mood_tag}</span>

@@ -7652,3 +7652,183 @@ input[type='range'] { accent-color: var(--psy-primary); }
   mask-image: linear-gradient(to left, #000 52%, transparent 92%), linear-gradient(to top, #000 52%, transparent 92%);
   mask-composite: intersect;
 }
+
+
+/* ========== 漂流瓶 · 海洋疗愈系重塑 ========== */
+/* 海面氛围：奶油-鼠尾草水色渐变 + 两层柔光波，保持内容可读 */
+.bottle-panel {
+  position: relative;
+  padding: 18px 16px 16px;
+  border-radius: var(--psy-radius-lg);
+  background:
+    radial-gradient(420px 120px at 15% 0%, rgba(106, 156, 134, 0.14), transparent 70%),
+    radial-gradient(380px 140px at 85% 8%, rgba(123, 167, 188, 0.12), transparent 70%),
+    linear-gradient(170deg, rgba(250, 248, 245, 0.6) 0%, rgba(228, 237, 231, 0.55) 60%, rgba(220, 232, 226, 0.65) 100%);
+  border: 1px solid var(--psy-border-muted);
+  overflow: hidden;
+}
+
+/* 底部波纹线条：纯 CSS 多层径向渐变模拟海面涟漪 */
+.bottle-panel::after {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -34px;
+  height: 68px;
+  background:
+    radial-gradient(60px 22px at 12% 30%, rgba(106, 156, 134, 0.18), transparent 70%),
+    radial-gradient(80px 26px at 38% 40%, rgba(123, 167, 188, 0.15), transparent 70%),
+    radial-gradient(70px 24px at 66% 28%, rgba(106, 156, 134, 0.14), transparent 70%),
+    radial-gradient(90px 28px at 90% 42%, rgba(123, 167, 188, 0.13), transparent 70%);
+  pointer-events: none;
+}
+
+.bottle-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.bottle-body-input {
+  padding: 12px 14px;
+  border-radius: var(--psy-radius-md);
+  border: 1px solid rgba(46, 90, 76, 0.16);
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 13.5px;
+  line-height: 1.65;
+  min-height: 74px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.bottle-body-input:focus {
+  outline: none;
+  border-color: var(--psy-primary);
+  box-shadow: 0 0 0 3px rgba(46, 90, 76, 0.12);
+}
+
+.bottle-body-input::placeholder {
+  color: rgba(100, 116, 139, 0.75);
+}
+
+/* 心情胶囊行：替代原生 select */
+.bottle-mood-capsules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bottle-mood-cap {
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 90, 76, 0.22);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--psy-text-muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.bottle-mood-cap:hover {
+  border-color: var(--psy-primary);
+  color: var(--psy-primary);
+}
+
+.bottle-mood-cap.active {
+  background: var(--psy-primary);
+  border-color: var(--psy-primary);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(46, 90, 76, 0.25);
+}
+
+/* 动作行：扔=深绿主按钮，捞=轮廓次按钮 */
+.bottle-btn-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.bottle-btn-primary,
+.bottle-btn-secondary {
+  flex: 1;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.bottle-btn-primary {
+  border: none;
+  background: linear-gradient(135deg, var(--psy-primary-dark) 0%, var(--psy-primary) 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(31, 68, 56, 0.28);
+}
+
+.bottle-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(31, 68, 56, 0.34);
+}
+
+.bottle-btn-secondary {
+  border: 1.5px solid var(--psy-primary);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--psy-primary-dark);
+}
+
+.bottle-btn-secondary:hover:not(:disabled) {
+  background: rgba(46, 90, 76, 0.08);
+}
+
+.bottle-btn-primary:disabled,
+.bottle-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* 捞到的瓶子：白卡 + 瓶子图标 + 轻微organic倾斜 */
+.bottle-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(46, 90, 76, 0.14);
+  border-radius: var(--psy-radius-md);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 20px rgba(23, 51, 42, 0.08);
+  transform: rotate(-0.4deg);
+}
+
+.bottle-glyph {
+  color: var(--psy-secondary);
+  flex-shrink: 0;
+}
+
+.bottle-card-head {
+  gap: 8px;
+}
+
+.bottle-card-body {
+  font-size: 13.5px;
+  line-height: 1.7;
+  margin-top: 8px;
+}
+
+/* 历史瓶子列表：白卡提升 */
+.bottle-history-item {
+  padding: 12px 14px;
+  border: 1px solid rgba(46, 90, 76, 0.13);
+  border-radius: var(--psy-radius-md);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 10px rgba(23, 51, 42, 0.05);
+}
+
+/* 空状态：居中柔和 */
+.bottle-history-empty {
+  padding: 26px 12px;
+  text-align: center;
+  color: var(--psy-text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}

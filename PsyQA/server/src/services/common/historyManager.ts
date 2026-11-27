@@ -103,7 +103,8 @@ export function generateSummary(query: string, reply: string, psych?: PsychSnaps
   if (psych) {
     const emo = EMOTION_LABELS[psych.emotion] || psych.emotion;
     const prob = getCategoryName(psych.problem);
-    const riskNote = psych.risk === 'low' ? '' : `，风险关注：${psych.risk}`;
+    const riskLabels: Record<string, string> = { medium: '中等', high: '偏高', critical: '危急' };
+    const riskNote = psych.risk === 'low' ? '' : `，风险关注：${riskLabels[psych.risk] ?? psych.risk}`;
     return `情绪：${emo}（置信${Math.round(psych.confidence * 100)}%）；问题领域：${prob}${riskNote}`;
   }
   const KEYWORDS = ['压力', '焦虑', '失眠', '抑郁', '孤独', '自卑', '紧张', '烦躁', '失恋', '考试', '学习'];
