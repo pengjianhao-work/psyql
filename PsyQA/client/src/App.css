@@ -7543,3 +7543,23 @@ body:has(.student-room)::after {
 /* 滑块与空状态收编（step 3.5） */
 input[type='range'] { accent-color: var(--psy-primary); }
 .bottle-history-empty { padding: 16px 4px; }
+
+/* 微光反馈（FR-16）：极简亮度指示，仅回顾 */
+.loop-glow { display: flex; flex-direction: column; gap: 8px; }
+.loop-glow-dots { display: flex; gap: 6px; }
+.loop-glow-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--psy-border-muted);
+}
+.loop-glow-dot.on {
+  background: var(--psy-accent);
+  box-shadow: 0 0 8px rgba(236, 72, 153, 0.45);
+}
+.loop-glow.light-3 .loop-glow-dot.on { background: var(--psy-accent-soft); }
+.loop-glow-copy { margin: 0; font-size: 13px; line-height: 1.7; color: var(--psy-text); }
+.loop-glow-off {
+  align-self: flex-start; padding: 2px 0; font-size: 11px;
+  border: none; background: none; cursor: pointer;
+  color: var(--psy-text-muted); text-decoration: underline;
+}
+.loop-glow-off:hover { color: var(--psy-text); }

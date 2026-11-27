@@ -55,6 +55,14 @@ export interface LoopPlan {
   actions: LoopPlanAction[];
 }
 
+/** 微光反馈（FR-16）：仅回顾，无 KPI/排名/断签概念；用户关闭后后端不下发此字段 */
+export interface LoopGlow {
+  light: 0 | 1 | 2 | 3;
+  seeds: number;
+  reflections: number;
+  copy: string;
+}
+
 export interface LoopTodayState {
   date: string;
   checkin: LoopCheckin | null;
@@ -62,6 +70,7 @@ export interface LoopTodayState {
   todayActions: { id: number; text: string; status: string }[];
   eveningReflectionDone: boolean;
   nextStep: string;
+  glow?: LoopGlow;
 }
 
 export interface LoopWeeklySummary {
@@ -114,3 +123,6 @@ export const postReflection = (userId: string, body: { scope: 'evening' | 'weekl
 
 export const postCompanion = (userId: string, text: string) =>
   loopApi.post('/companion', { userId, text }).then((r) => r.data as LoopTurnResult);
+
+export const putLoopPreferences = (userId: string, body: { glowEnabled: boolean }) =>
+  loopApi.put('/preferences', { userId, ...body }).then((r) => r.data as { glowEnabled: boolean });

@@ -6,6 +6,7 @@ import {
   postCheckin,
   postCompanion,
   postReflection,
+  putLoopPreferences,
   setActionStatus,
   type LoopTodayState,
   type LoopTurnResult,
@@ -258,6 +259,29 @@ export function LoopWorkspace({ userId }: { userId: string }) {
       </div>
 
       <div className="record-page-side">
+        {today?.glow && (
+          <InsightsPanelShell title="微光">
+            <div className={`loop-glow light-${today.glow.light}`}>
+              <div className="loop-glow-dots" aria-label={`微光亮度 ${today.glow.light}/3`}>
+                {[1, 2, 3].map((i) => (
+                  <span key={i} className={`loop-glow-dot${today.glow!.light >= i ? ' on' : ''}`} />
+                ))}
+              </div>
+              <p className="loop-glow-copy">{today.glow.copy}</p>
+              <button
+                type="button"
+                className="loop-glow-off"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm('关闭后微光不再显示，其他功能都不受影响。确定关闭吗？')) return;
+                  void run(() => putLoopPreferences(userId, { glowEnabled: false }));
+                }}
+              >
+                不再显示微光
+              </button>
+            </div>
+          </InsightsPanelShell>
+        )}
         <InsightsPanelShell title="这一周">
           {week ? (
             <div className="loop-week">
