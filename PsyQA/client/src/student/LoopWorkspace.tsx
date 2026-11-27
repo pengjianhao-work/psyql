@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   createPlan,
+  fetchThemePacks,
   fetchToday,
   fetchWeekSummary,
   postCheckin,
   postCompanion,
   postReflection,
   putLoopPreferences,
+  putThemePackOptIn,
   setActionStatus,
+  type LoopThemePack,
   type LoopTodayState,
   type LoopTurnResult,
   type LoopWeeklySummary
@@ -34,12 +37,15 @@ export function LoopWorkspace({ userId }: { userId: string }) {
   const [wheelValence, setWheelValence] = useState<number | null>(null);
   const [wheelVersion, setWheelVersion] = useState<string | null>(null);
   const [grayPrompt, setGrayPrompt] = useState('');
+  const [packs, setPacks] = useState<LoopThemePack[]>([]);
+  const [showPackDiscovery, setShowPackDiscovery] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [t, w] = await Promise.all([fetchToday(userId), fetchWeekSummary(userId)]);
+      const [t, w, p] = await Promise.all([fetchToday(userId), fetchWeekSummary(userId), fetchThemePacks(userId)]);
       setToday(t);
       setWeek(w);
+      setPacks(p);
       setError('');
     } catch {
       setError('闭环数据加载失败，稍后再试');
@@ -199,6 +205,27 @@ export function LoopWorkspace({ userId }: { userId: string }) {
                 </div>
               )}
 
+              {today.themePacks?.map((p) => (
+                <div key={p.id} className="loop-theme-card">
+                  <h4>{p.title}</h4>
+                  <p>{p.normalizingCopy}</p>
+                  <div className="loop-theme-actions">
+                    {p.microActions.map((a) => (
+                      <span key={a} className="loop-theme-chip">{a}</span>
+                    ))}
+                  </div>
+                  <p className="loop-muted">资源：{p.resource.title}——{p.resource.body}</p>
+                  <button
+                    type="button"
+                    className="loop-theme-off"
+                    disabled={busy}
+                    onClick={() => void run(() => putThemePackOptIn(userId, p.id, false))}
+                  >
+                    不再显示这个主题
+                  </button>
+                </div>
+              ))}
+
               <div className="loop-companion">
                 <input
                   value={companionText}
@@ -303,6 +330,29 @@ export function LoopWorkspace({ userId }: { userId: string }) {
             </ul>
           </InsightsPanelShell>
         ) : null}
+        {packs.length > 0 && (
+          <div className="loop-pack-discovery">
+            <button type="button" className="loop-pack-discovery-toggle" onClick={() => setShowPackDiscovery((v) => !v)}>
+              {showPackDiscovery ? '收起主题包' : '看看这学期的主题包'}
+            </button>
+            {showPackDiscovery && (
+              <ul>
+                {packs.map((p) => (
+                  <li key={p.id}>
+                    <span>{p.title}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void run(() => putThemePackOptIn(userId, p.id, !p.enabled))}
+                    >
+                      {p.enabled ? '关闭' : '开启'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

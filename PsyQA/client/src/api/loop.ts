@@ -63,6 +63,20 @@ export interface LoopGlow {
   copy: string;
 }
 
+/** 压力日历主题包（FR-15）：默认关闭、opt-in 展示、可随时关闭 */
+export interface LoopThemePack {
+  id: string;
+  themeKey: string;
+  title: string;
+  normalizingCopy: string;
+  microActions: string[];
+  resource: { title: string; body: string; sourceRef: string };
+  windowStart: string | null;
+  windowEnd: string | null;
+  status?: string;
+  enabled?: boolean;
+}
+
 export interface LoopTodayState {
   date: string;
   checkin: LoopCheckin | null;
@@ -71,6 +85,7 @@ export interface LoopTodayState {
   eveningReflectionDone: boolean;
   nextStep: string;
   glow?: LoopGlow;
+  themePacks?: LoopThemePack[];
 }
 
 export interface LoopWeeklySummary {
@@ -126,3 +141,9 @@ export const postCompanion = (userId: string, text: string) =>
 
 export const putLoopPreferences = (userId: string, body: { glowEnabled: boolean }) =>
   loopApi.put('/preferences', { userId, ...body }).then((r) => r.data as { glowEnabled: boolean });
+
+export const fetchThemePacks = (userId: string) =>
+  loopApi.get('/theme-packs', { params: { userId } }).then((r) => (r.data.themePacks ?? []) as LoopThemePack[]);
+
+export const putThemePackOptIn = (userId: string, packId: string, enabled: boolean) =>
+  loopApi.put(`/theme-packs/${packId}/optin`, { userId, enabled }).then((r) => r.data as { enabled: boolean });

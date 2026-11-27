@@ -7563,3 +7563,36 @@ input[type='range'] { accent-color: var(--psy-primary); }
   color: var(--psy-text-muted); text-decoration: underline;
 }
 .loop-glow-off:hover { color: var(--psy-text); }
+/* 压力日历主题卡（FR-15）：默认关闭，opt-in 展示 */
+.loop-theme-card {
+  margin-top: 8px; padding: 10px 12px;
+  border: 1px solid var(--psy-border-muted); border-radius: var(--psy-radius-sm);
+  background: rgba(99, 102, 241, 0.04);
+}
+.loop-theme-card h4 { margin: 0 0 4px; font-size: 13px; color: var(--psy-text); }
+.loop-theme-card p { margin: 0 0 6px; font-size: 13px; line-height: 1.7; color: var(--psy-text); }
+.loop-theme-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.loop-theme-chip {
+  padding: 3px 10px; font-size: 12px; line-height: 1.6;
+  border: 1px solid var(--psy-border-muted); border-radius: 999px;
+  color: var(--psy-text-muted);
+}
+.loop-theme-off {
+  padding: 2px 0; font-size: 11px; border: none; background: none;
+  cursor: pointer; color: var(--psy-text-muted); text-decoration: underline;
+}
+.loop-pack-discovery { margin-top: 10px; }
+.loop-pack-discovery-toggle {
+  padding: 2px 0; font-size: 12px; border: none; background: none;
+  cursor: pointer; color: var(--psy-text-muted); text-decoration: underline;
+}
+.loop-pack-discovery ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.loop-pack-discovery li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 5px 0; font-size: 13px; color: var(--psy-text);
+}
+.loop-pack-discovery li button {
+  padding: 3px 10px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--psy-border-muted); border-radius: 999px;
+  background: var(--psy-surface-solid); color: var(--psy-text);
+}
