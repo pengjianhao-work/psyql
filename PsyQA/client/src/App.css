@@ -4015,8 +4015,8 @@
   cursor: pointer;
   font-weight: 600;
   font-size: 13px;
-  background: linear-gradient(135deg, #14b8a6 0%, #0ea5e9 100%);
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.3);
+  background: var(--psy-gradient-main);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -6164,15 +6164,15 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .micro-training-card:hover {
-  border-color: #93c5fd;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+  border-color: rgba(99, 102, 241, 0.4);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.12);
 }
 .micro-training-card-title {
   font-weight: 700;
   margin-bottom: 6px;
 }
 .micro-training-card-time {
-  color: #2563eb;
+  color: var(--psy-primary);
   font-size: 13px;
   margin-bottom: 8px;
 }
@@ -6238,7 +6238,7 @@
   margin-right: 8px;
 }
 .micro-training-btn.primary {
-  background: #2563eb;
+  background: var(--psy-primary);
   color: #ffffff;
 }
 .micro-training-btn.secondary {
@@ -7540,3 +7540,6 @@ body:has(.student-room)::after {
 @media (max-width: 640px) {
   .loop-wheel-grid { grid-template-columns: 1fr; }
 }
+/* 滑块与空状态收编（step 3.5） */
+input[type='range'] { accent-color: var(--psy-primary); }
+.bottle-history-empty { padding: 16px 4px; }
