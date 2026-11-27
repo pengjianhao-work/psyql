@@ -79,7 +79,10 @@ import {
   postDeleteJournal,
   postThrowBottle,
   postPickBottle,
-  getMyBottles
+  getMyBottles,
+  getBottlePlaza,
+  getBottleResponseList,
+  postBottleRespond
 } from '../controllers/userToolsController';
 import {
   attachAuth,
@@ -157,6 +160,9 @@ questionRouter.post('/journal/delete', ...studentApi, postDeleteJournal);
 questionRouter.post('/bottle/throw', ...studentApi, postThrowBottle);
 questionRouter.post('/bottle/pick', ...studentApi, postPickBottle);
 questionRouter.get('/bottle/mine', ...studentApi, getMyBottles);
+questionRouter.get('/bottle/plaza', ...studentApi, getBottlePlaza);
+questionRouter.get('/bottle/:bottleId/responses', ...studentApi, getBottleResponseList);
+questionRouter.post('/bottle/:bottleId/respond', ...studentApi, postBottleRespond);
 questionRouter.get('/wiki/:slug', ...studentApi, getPublishedWikiPage);
 
 questionRouter.get('/stats', requireAuth, requireRole('admin'), getSystemStats);

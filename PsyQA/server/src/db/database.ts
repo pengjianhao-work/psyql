@@ -483,6 +483,20 @@ const MIGRATIONS: { version: number; sql: string }[] = [
        '2026-12-10', '2027-01-20', 'draft', 1, datetime('now'), datetime('now'));
     `
   },
+  {
+    version: 8,
+    sql: `
+      CREATE TABLE IF NOT EXISTS bottle_responses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bottle_id INTEGER NOT NULL REFERENCES drift_bottles(id),
+        responder_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_bottle_responses_bottle ON bottle_responses(bottle_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_bottle_responses_responder ON bottle_responses(responder_id, created_at);
+    `
+  },
 
 ];
 

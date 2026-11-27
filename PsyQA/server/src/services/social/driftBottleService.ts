@@ -251,3 +251,125 @@ export function listMyBottles(userId: string, limit = 20): MyBottle[] {
     createdAt: r.created_at
   }));
 }
+
+/* ================= 心情互助广场 ================= */
+
+const MAX_RESPONDS_PER_DAY = 10;
+const MIN_RESPONSE_LEN = 2;
+const MAX_RESPONSE_LEN = 300;
+const PLAZA_LIMIT = 30;
+
+/** 广场瓶子的匿名视图：绝不包含 sender_id */
+export interface PlazaBottle {
+  id: number;
+  body: string;
+  mood_tag: string | null;
+  created_at: string;
+  response_count: number;
+}
+
+/**
+ * 广场流：最近的瓶子（pooled+picked，held 永不出池），排除自己扔的。
+ * 读取时再跑一遍联系方式过滤兜底（与捞瓶子同级的纵深防御），过滤后再截 limit。
+ */
+export function listPlazaBottles(userId: string, limit = PLAZA_LIMIT): PlazaBottle[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT b.id, b.body, b.mood_tag, b.created_at,
+              (SELECT COUNT(*) FROM bottle_responses r WHERE r.bottle_id = b.id) AS response_count
+       FROM drift_bottles b
+       WHERE b.status IN ('pooled', 'picked') AND b.sender_id != ?
+       ORDER BY b.created_at DESC
+       LIMIT ?`
+    )
+    .all(userId, limit * 3) as PlazaBottle[];
+  return rows.filter((r) => !containsContactInfo(r.body)).slice(0, limit);
+}
+
+/** 一只瓶子的公开回应列表（匿名，仅正文与时间） */
+export interface BottleResponseView {
+  body: string;
+  created_at: string;
+}
+
+export function listBottleResponses(bottleId: number, limit = 50): BottleResponseView[] {
+  return getDb()
+    .prepare(
+      'SELECT body, created_at FROM bottle_responses WHERE bottle_id = ? ORDER BY created_at ASC LIMIT ?'
+    )
+    .all(bottleId, limit) as BottleResponseView[];
+}
+
+export type RespondBottleResult =
+  | { ok: true; intercepted: false; responseCount: number }
+  | { ok: true; intercepted: true; care: BottleCare }
+  | { ok: false; reason: 'rate_limited' | 'contact_info' | 'not_found' };
+
+const RESPONSE_CARE_MESSAGE =
+  '这份心意先留在我这里，没有送到海上。你现在还好吗？如果心里很难受，可以先和身边可信任的人说说，也可以拨打全国心理援助热线。';
+
+function countTodayResponds(userId: string): number {
+  const row = getDb()
+    .prepare(
+      'SELECT COUNT(*) AS n FROM bottle_responses WHERE responder_id = ? AND date(created_at) = date(?)'
+    )
+    .get(userId, localToday()) as { n: number };
+  return row.n;
+}
+
+/**
+ * 回应一只瓶子——复用扔瓶子的安全管线：
+ * 长度校验 → 每日限次 → 联系方式轻过滤 → 规则层风险扫描。
+ * 命中 high/critical 的回应不入库，走校园预警通道并返回照护话术。
+ * 自己的瓶子与不可见的瓶子（held/不存在）一律 not_found，不泄露存在性。
+ */
+export function respondToBottle(userId: string, bottleId: number, rawBody: string): RespondBottleResult {
+  const body = rawBody.trim();
+  if (body.length < MIN_RESPONSE_LEN || body.length > MAX_RESPONSE_LEN) {
+    throw new Error(`回应需要 ${MIN_RESPONSE_LEN}–${MAX_RESPONSE_LEN} 字`);
+  }
+
+  const target = getDb()
+    .prepare("SELECT id, sender_id FROM drift_bottles WHERE id = ? AND status IN ('pooled', 'picked')")
+    .get(bottleId) as { id: number; sender_id: string } | undefined;
+  if (!target || target.sender_id === userId) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  if (countTodayResponds(userId) >= MAX_RESPONDS_PER_DAY) {
+    return { ok: false, reason: 'rate_limited' };
+  }
+  if (containsContactInfo(body)) {
+    return { ok: false, reason: 'contact_info' };
+  }
+
+  const now = new Date().toISOString();
+  const assessment = assessRisk(body);
+  if (assessment.level === 'high' || assessment.level === 'critical') {
+    try {
+      recordRiskAlert({
+        studentId: userId,
+        riskLevel: assessment.level,
+        summary: `漂流瓶回应内容命中风险词：${body.slice(0, 120)}`,
+        riskKeywords: assessment.keywords,
+        dialogId: `bottle_response_${bottleId}`,
+        dialogTime: now
+      });
+    } catch {
+      /* 预警通道异常不阻断给用户的照护回应 */
+    }
+    return {
+      ok: true,
+      intercepted: true,
+      care: { message: RESPONSE_CARE_MESSAGE, hotline: assessment.hotline }
+    };
+  }
+
+  getDb()
+    .prepare('INSERT INTO bottle_responses(bottle_id, responder_id, body, created_at) VALUES(?, ?, ?, ?)')
+    .run(bottleId, userId, body, now);
+  const countRow = getDb()
+    .prepare('SELECT COUNT(*) AS n FROM bottle_responses WHERE bottle_id = ?')
+    .get(bottleId) as { n: number };
+  return { ok: true, intercepted: false, responseCount: countRow.n };
+}
