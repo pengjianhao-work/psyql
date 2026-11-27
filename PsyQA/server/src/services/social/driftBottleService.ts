@@ -105,7 +105,7 @@ function cleanMoodTag(raw: string | null | undefined): string | null {
 function countTodayThrows(userId: string): number {
   const row = getDb()
     .prepare(
-      'SELECT COUNT(*) AS n FROM drift_bottles WHERE sender_id = ? AND date(created_at) = date(?)'
+      "SELECT COUNT(*) AS n FROM drift_bottles WHERE sender_id = ? AND date(created_at, 'localtime') = date(?)"
     )
     .get(userId, localToday()) as { n: number };
   return row.n;
@@ -163,7 +163,7 @@ export function pickBottle(userId: string): PickBottleResult {
   const today = localToday();
 
   const picksRow = db
-    .prepare('SELECT COUNT(*) AS n FROM bottle_picks WHERE user_id = ? AND date(created_at) = date(?)')
+    .prepare("SELECT COUNT(*) AS n FROM bottle_picks WHERE user_id = ? AND date(created_at, 'localtime') = date(?)")
     .get(userId, today) as { n: number };
   if (picksRow.n >= MAX_PICKS_PER_DAY) {
     return { ok: false, reason: 'rate_limited' };
@@ -311,7 +311,7 @@ const RESPONSE_CARE_MESSAGE =
 function countTodayResponds(userId: string): number {
   const row = getDb()
     .prepare(
-      'SELECT COUNT(*) AS n FROM bottle_responses WHERE responder_id = ? AND date(created_at) = date(?)'
+      "SELECT COUNT(*) AS n FROM bottle_responses WHERE responder_id = ? AND date(created_at, 'localtime') = date(?)"
     )
     .get(userId, localToday()) as { n: number };
   return row.n;

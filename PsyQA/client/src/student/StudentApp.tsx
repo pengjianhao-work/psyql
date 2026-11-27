@@ -142,6 +142,7 @@ function StudentApp({ sessionUser, guestMode, onLogout, onSessionUserUpdate }: S
   }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>('chat');
+  const [bottleRefreshKey, setBottleRefreshKey] = useState(0);
   const [videoDrawerOpen, setVideoDrawerOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [ethicsLoginOpen, setEthicsLoginOpen] = useState(false);
@@ -1361,13 +1362,11 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
           {mainView === 'bottle' && currentUserId && (
             <div className="bottle-page">
               <div className="bottle-page-main">
-                <InsightsPanelShell title="漂流瓶">
-                  <DriftBottlePanel userId={currentUserId} />
-                </InsightsPanelShell>
+                <DriftBottlePanel userId={currentUserId} onThrown={() => setBottleRefreshKey((k) => k + 1)} />
               </div>
               <div className="bottle-page-side">
-                <InsightsPanelShell title="我扔过的瓶子">
-                  <BottleHistoryPanel userId={currentUserId} />
+                <InsightsPanelShell title="我投递过的瓶子">
+                  <BottleHistoryPanel userId={currentUserId} refreshKey={bottleRefreshKey} />
                 </InsightsPanelShell>
               </div>
             </div>

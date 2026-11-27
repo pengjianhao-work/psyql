@@ -1619,6 +1619,46 @@ export async function fetchMyBottles(userId: string): Promise<MyBottle[]> {
   return data.bottles ?? [];
 }
 
+export interface PlazaBottle {
+  id: number;
+  body: string;
+  mood_tag: string | null;
+  created_at: string;
+  response_count: number;
+}
+
+export interface BottleResponseView {
+  body: string;
+  created_at: string;
+}
+
+export type BottleRespondResult =
+  | { ok: true; intercepted: false; responseCount: number }
+  | { ok: true; intercepted: true; care: { message: string; hotline: string } }
+  | { ok: false; reason: 'rate_limited' | 'contact_info' | 'not_found' };
+
+export async function fetchBottlePlaza(userId: string): Promise<PlazaBottle[]> {
+  const { data } = await api.get('/bottle/plaza', { params: { userId } });
+  return data.bottles ?? [];
+}
+
+export async function fetchBottleResponses(
+  userId: string,
+  bottleId: number
+): Promise<BottleResponseView[]> {
+  const { data } = await api.get(`/bottle/${bottleId}/responses`, { params: { userId } });
+  return data.responses ?? [];
+}
+
+export async function respondToBottle(
+  userId: string,
+  bottleId: number,
+  body: string
+): Promise<BottleRespondResult> {
+  const { data } = await api.post(`/bottle/${bottleId}/respond`, { userId, body });
+  return data;
+}
+
 export async function downloadUserDataExport(userId: string, format: 'json' | 'md'): Promise<void> {
   const { data } = await api.get('/export', {
     params: { userId, format },
