@@ -32,6 +32,7 @@ import {
   ThemePackAction
 } from '../services/loop/themePackService';
 import { detectHighRiskWord, wheelByQuadrant, GRAY_CLARIFY_PROMPT, WHEEL_VERSION } from '../services/loop/emotionWheel';
+import { resolveCrisisRoute } from '../services/loop/crisisRouteService';
 
 const uid = (req: AuthRequest, res: Response): string | null => resolveStudentUserId(req, res, req.body?.userId);
 const campus = (req: AuthRequest): string => resolveCampusId(req);
@@ -307,5 +308,6 @@ export const postThemePackTransition = async (req: AuthRequest, res: Response): 
 
 /** campus-config 下发（M1 门禁）：center 信息 + 当前窗口内已发布主题包 id */
 export const getCampusConfig = async (req: AuthRequest, res: Response): Promise<void> => {
-  res.json(getCampusConfigView(campus(req)));
+  // SEC-17：危机路由随配置下发——校内资源未确认/非服务时间时恒为全国热线兜底
+  res.json({ ...getCampusConfigView(campus(req)), crisisRoute: resolveCrisisRoute(campus(req)) });
 };

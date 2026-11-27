@@ -12,6 +12,7 @@
  * - 回复模板不诊断、不堆清单，一次只给一个可选下一步。
  */
 import { executeLoopTool, type LoopToolName } from './loopAgentTools';
+import { resolveCrisisRoute } from './crisisRouteService';
 import { getActivePlan, type SupportPlan } from './supportPlanService';
 import { getSafetyPlan, type SafetyPlan } from './reflectionService';
 import type { RiskLevel } from '../psych/emotionService';
@@ -49,7 +50,7 @@ export function runLoopTurn(userId: string, text: string, campusId: string): Loo
     return {
       mode: 'safety',
       riskLevel: risk.level,
-      reply: buildSafetyReply(risk, safetyPlan),
+      reply: buildSafetyReply(risk, safetyPlan, campusId),
       toolsUsed,
       steps: 1,
       safetyPlan
@@ -107,15 +108,18 @@ function planSummary(plan: SupportPlan): { goal: string; pendingActions: string[
 
 function buildSafetyReply(
   risk: { warningMessage: string; hotline: string },
-  plan: SafetyPlan | null
+  plan: SafetyPlan | null,
+  campusId: string
 ): string {
+  // SEC-17：求助资源按租户危机路由解析——任何时段都指向现在可用的资源，无拒人措辞
+  const route = resolveCrisisRoute(campusId);
   const parts: string[] = [
     '听到这些，我最担心的是你的安全。现在先不聊打卡和计划——眼前最要紧的是让你身边有人陪着。',
     plan?.contacts?.length
       ? `你之前写下的应急卡里提到可以联系：${plan.contacts.slice(0, 3).join('、')}。要不要现在就试着联系其中一位？`
       : '请优先联系身边可信任的人（家人、朋友、辅导员），或学校心理中心。',
     plan?.coping?.length ? `你写下的可以做的事：${plan.coping.slice(0, 3).join('；')}。` : '',
-    `如果需要有人倾听，${risk.hotline}。`,
+    route.copy,
     '你不是一个人。我在这里陪着你，也请先让自己处在有人在的地方。'
   ];
   return parts.filter(Boolean).join('\n');
