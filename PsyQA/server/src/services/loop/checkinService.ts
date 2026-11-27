@@ -1,5 +1,4 @@
 import { getDb } from '../../db/database';
-import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 import { validateEmotionWords, validateValence } from './emotionWheel';
 
 export interface WellbeingCheckin {
@@ -44,7 +43,7 @@ export function createWellbeingCheckin(
     emotionWords?: unknown;
     wheelVersion?: string | null;
   },
-  campusId: string = DEFAULT_CAMPUS_ID
+  campusId: string
 ): WellbeingCheckin {
   const now = new Date().toISOString();
   const skipped = input.skipped === true;
@@ -93,7 +92,7 @@ export function createWellbeingCheckin(
 export function listWellbeingCheckins(
   userId: string,
   limit = 14,
-  campusId: string = DEFAULT_CAMPUS_ID
+  campusId: string
 ): WellbeingCheckin[] {
   const rows = getDb()
     .prepare(

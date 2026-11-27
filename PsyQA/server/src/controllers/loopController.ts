@@ -105,7 +105,7 @@ export const postActionStatus = async (req: AuthRequest, res: Response): Promise
   const userId = uid(req, res);
   if (!userId) return;
   try {
-    const action = updateActionStatus(userId, Number(req.body?.actionId), req.body?.status as ActionStatus);
+    const action = updateActionStatus(userId, Number(req.body?.actionId), req.body?.status as ActionStatus, campus(req));
     if (!action) {
       res.status(404).json({ error: '行动不存在' });
       return;
@@ -197,7 +197,7 @@ export const postCompanion = async (req: AuthRequest, res: Response): Promise<vo
   const userId = uid(req, res);
   if (!userId) return;
   const text = String(req.body?.text ?? '').slice(0, 2000);
-  res.json(runLoopTurn(userId, text));
+  res.json(runLoopTurn(userId, text, campus(req)));
 };
 
 export const getToday = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -212,7 +212,7 @@ export const getWeekSummary = async (req: AuthRequest, res: Response): Promise<v
   const weekOf = typeof req.query.weekOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.weekOf)
     ? req.query.weekOf
     : undefined;
-  res.json(getWeeklySummary(userId, weekOf));
+  res.json(getWeeklySummary(userId, weekOf, campus(req)));
 };
 
 /** 闭环偏好设置（目前只有微光开关，FR-16 可关闭断言） */
@@ -249,7 +249,7 @@ export const putThemePackOptIn = async (req: AuthRequest, res: Response): Promis
     res.status(400).json({ error: 'enabled 需要是布尔值' });
     return;
   }
-  setThemePackOptIn(userId, pack.id, enabled);
+  setThemePackOptIn(userId, pack.id, enabled, campus(req));
   res.json({ enabled });
 };
 

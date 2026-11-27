@@ -16,5 +16,10 @@ export function isValidCampusId(raw: unknown): raw is string {
  */
 export function resolveCampusId(req: AuthRequest): string {
   const campus = req.authUser?.campusId;
-  return isValidCampusId(campus) ? campus : DEFAULT_CAMPUS_ID;
+  if (isValidCampusId(campus)) return campus;
+  // 已登录账号缺租户归属 = 服务端数据事故，必须显式报错，
+  // 不能静默回落 uibe（会把「忘了传」变成「写错租户」）
+  if (req.authUser) throw new Error('account missing campus tenancy');
+  // 游客演示模式：显式归 uibe；v0.3 的 public 租户不接受写入
+  return DEFAULT_CAMPUS_ID;
 }

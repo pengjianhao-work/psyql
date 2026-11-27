@@ -9,7 +9,6 @@
  * - 不做诊断、不预测，每条资源带稳定引用 id。
  */
 import { getDb } from '../../db/database';
-import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 
 export type ThemePackStatus = 'draft' | 'in_review' | 'published' | 'archived';
 export type ThemePackAction = 'submit' | 'publish' | 'reject' | 'archive';
@@ -163,7 +162,7 @@ export interface ThemePackWithOptin extends ThemePack {
 }
 
 /** 发现面：本 campus 已发布且在窗口内的全部主题包 + 用户 opt-in 状态 */
-export function listForStudent(userId: string, campusId: string = DEFAULT_CAMPUS_ID, today = new Date().toISOString().slice(0, 10)): ThemePackWithOptin[] {
+export function listForStudent(userId: string, campusId: string, today = new Date().toISOString().slice(0, 10)): ThemePackWithOptin[] {
   const rows = getDb()
     .prepare("SELECT * FROM theme_packs WHERE campus_id = ? AND status = 'published' ORDER BY created_at DESC")
     .all(campusId) as Record<string, unknown>[];
@@ -178,7 +177,7 @@ export function listForStudent(userId: string, campusId: string = DEFAULT_CAMPUS
 }
 
 /** 卡片面：仅用户已 opt-in 的包；未开启返回空数组（调用方据此决定字段是否下发） */
-export function activeForToday(userId: string, campusId: string = DEFAULT_CAMPUS_ID, today = new Date().toISOString().slice(0, 10)): ThemePack[] {
+export function activeForToday(userId: string, campusId: string, today = new Date().toISOString().slice(0, 10)): ThemePack[] {
   return listForStudent(userId, campusId, today)
     .filter((p) => p.enabled)
     .map((p) => {
@@ -187,7 +186,10 @@ export function activeForToday(userId: string, campusId: string = DEFAULT_CAMPUS
     });
 }
 
-export function setThemePackOptIn(userId: string, packId: string, enabled: boolean): void {
+export function setThemePackOptIn(userId: string, packId: string, enabled: boolean, campusId: string): void {
+  // 租户校验：包不属于本 campus 时按「不存在」处理，不泄露包的存在性（SEC-14/18）
+  const pack = getDb().prepare('SELECT campus_id FROM theme_packs WHERE id = ?').get(packId) as { campus_id: string } | undefined;
+  if (!pack || pack.campus_id !== campusId) throw new Error('主题包不存在或不可用');
   getDb()
     .prepare(
       `INSERT INTO theme_pack_optins (user_id, pack_id, enabled, updated_at) VALUES (?,?,?,?)
@@ -197,7 +199,7 @@ export function setThemePackOptIn(userId: string, packId: string, enabled: boole
 }
 
 /** campus-config 下发（M1 门禁）：campus 信息 + 当前窗口内已发布主题包 id；非 uibe 自然为空 */
-export function getCampusConfigView(campusId: string = DEFAULT_CAMPUS_ID, today = new Date().toISOString().slice(0, 10)) {
+export function getCampusConfigView(campusId: string, today = new Date().toISOString().slice(0, 10)) {
   const db = getDb();
   const cfg = db.prepare('SELECT center_name, crisis_route_json, version FROM campus_configs WHERE campus_id = ?').get(campusId) as
     | { center_name: string; crisis_route_json: string; version: string }

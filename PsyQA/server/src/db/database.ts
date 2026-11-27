@@ -482,7 +482,8 @@ const MIGRATIONS: { version: number; sql: string }[] = [
        '{"title":"纸上头脑清空练习","body":"睡前把脑子里转的事写在纸上，明天再处理。","sourceRef":"psyqa-resource:brain-dump"}',
        '2026-12-10', '2027-01-20', 'draft', 1, datetime('now'), datetime('now'));
     `
-  }
+  },
+
 ];
 
 export const CURRENT_SCHEMA_VERSION = 1 + MIGRATIONS.length;

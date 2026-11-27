@@ -60,16 +60,16 @@ describe('情绪轮盘（PRD v0.3 FR-02 / SEC-13）', () => {
       energy: 2,
       emotionWords: ['疲惫', '低落'],
       wheelVersion: WHEEL_VERSION
-    });
+    }, 'uibe');
     expect(c.valence).toBe(-1);
     expect(c.emotionWords).toEqual(['疲惫', '低落']);
     expect(c.wheelVersion).toBe(WHEEL_VERSION);
-    const list = listWellbeingCheckins(u);
+    const list = listWellbeingCheckins(u, undefined, 'uibe');
     expect(list[0].emotionWords).toContain('疲惫');
   });
 
   it('兼容：旧客户端只传 mood 仍可用，新字段缺失不报错', () => {
-    const c = createWellbeingCheckin(u, { mood: '还行' });
+    const c = createWellbeingCheckin(u, { mood: '还行' }, 'uibe');
     expect(c.mood).toBe('还行');
     expect(c.emotionWords).toEqual([]);
     expect(c.valence).toBeNull();
@@ -83,16 +83,16 @@ describe('情绪轮盘（PRD v0.3 FR-02 / SEC-13）', () => {
   });
 
   it('跳过不写轮盘字段', () => {
-    const c = createWellbeingCheckin(u, { skipped: true, emotionWords: ['疲惫'], valence: -1 });
+    const c = createWellbeingCheckin(u, { skipped: true, emotionWords: ['疲惫'], valence: -1 }, 'uibe');
     expect(c.skipped).toBe(true);
     expect(c.emotionWords).toEqual([]);
     expect(c.valence).toBeNull();
   });
 
   it('SEC-13 controller：命中高风险词返回 GRAY_CLARIFY 且不写签到', async () => {
-    const before = listWellbeingCheckins('wheel_ctrl', 50).length;
+    const before = listWellbeingCheckins('wheel_ctrl', 50, 'uibe').length;
     const req = {
-      authUser: { id: 'wheel_ctrl', role: 'student' },
+      authUser: { id: 'wheel_ctrl', role: 'student', campusId: 'uibe' },
       body: { userId: 'wheel_ctrl', emotionWords: ['疲惫'], eventText: '觉得一切都没有意义' }
     } as unknown as AuthRequest;
     const res = mockRes();
@@ -100,11 +100,11 @@ describe('情绪轮盘（PRD v0.3 FR-02 / SEC-13）', () => {
     expect((res.body as Record<string, unknown>).grayClarify).toBe(true);
     expect((res.body as Record<string, unknown>).prompt).toContain('担心');
     expect((res.body as Record<string, unknown>).checkin).toBeUndefined();
-    expect(listWellbeingCheckins('wheel_ctrl', 50).length).toBe(before); // 未落库
+    expect(listWellbeingCheckins('wheel_ctrl', 50, 'uibe').length).toBe(before); // 未落库
 
     // 正常词不受影响
     const okReq = {
-      authUser: { id: 'wheel_ctrl', role: 'student' },
+      authUser: { id: 'wheel_ctrl', role: 'student', campusId: 'uibe' },
       body: { userId: 'wheel_ctrl', emotionWords: ['疲惫'], valence: -1 }
     } as unknown as AuthRequest;
     const okRes = mockRes();

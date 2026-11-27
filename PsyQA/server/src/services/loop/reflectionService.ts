@@ -1,5 +1,4 @@
-﻿import { getDb } from '../../db/database';
-import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
+import { getDb } from '../../db/database';
 
 export type ReflectionScope = 'evening' | 'weekly';
 
@@ -31,7 +30,7 @@ export function addReflection(
     notHelped?: string;
     adjustNote?: string;
   },
-  campusId: string = DEFAULT_CAMPUS_ID
+  campusId: string
 ): Reflection {
   if (input.scope !== 'evening' && input.scope !== 'weekly') throw new Error('scope 必须是 evening 或 weekly');
   const lines = (input.lines ?? []).map((l) => clean(l)).filter(Boolean).slice(0, 3);
@@ -51,9 +50,9 @@ export function addReflection(
 
 export function listReflections(
   userId: string,
-  scope?: ReflectionScope,
-  limit = 20,
-  campusId: string = DEFAULT_CAMPUS_ID
+  scope: ReflectionScope | undefined,
+  limit: number,
+  campusId: string
 ): Reflection[] {
   const rows = (scope
     ? getDb()
@@ -98,7 +97,7 @@ export function getSafetyPlan(userId: string): SafetyPlan {
 export function upsertSafetyPlan(
   userId: string,
   input: { contacts?: string[]; coping?: string[]; warningSigns?: string[] },
-  campusId: string = DEFAULT_CAMPUS_ID
+  campusId: string
 ): SafetyPlan {
   const norm = (arr?: string[]) =>
     JSON.stringify((arr ?? []).map((s) => clean(s, 120)).filter(Boolean).slice(0, 10));

@@ -159,7 +159,10 @@ function normalizeAccount(record: AccountRecord): AccountRecord {
   return {
     ...record,
     role: record.role || 'student',
-    orgId: record.orgId || 'cs-demo'
+    orgId: record.orgId || 'cs-demo',
+    // 租户归一在身份边界显式完成（数据迁移性质）：历史账号无 campusId 即 uibe。
+    // 由此 session 里的 authUser.campusId 恒有值，下游写方法不再允许任何缺省。
+    campusId: record.campusId || 'uibe'
   };
 }
 

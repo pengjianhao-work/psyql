@@ -1,3 +1,4 @@
+import { getDb } from '../../db/database';
 import { getRecentDialogs } from '../../db/userAgentStore';
 import { listTrainingSessions } from '../../db/trainingStore';
 import { listMoodCheckins } from '../user/moodCheckinService';
@@ -14,6 +15,24 @@ import type { TrainingType } from '../../types/training';
  * - bottle 类型已在联合类型中占位，采集器在后续阶段注册
  * - 高危对话与规则层命中的日记标记 riskSensitive，默认不进入蒸馏输入
  */
+
+
+/**
+ * 用户租户归属推导：以 accounts 行为准；游客无账号行时显式归 uibe
+ * （与 resolveCampusId 的游客规则一致——v0.3 游客数据本就写在 uibe 租户）。
+ * 读路径专用；写路径不接受这种推导，必须走 session 解析。
+ */
+function campusOfUser(userId: string): string {
+  // 租户事实存于 accounts.data_json（与 accountService 同一数据源）；
+  // 历史账号/游客无 campusId 或无账号行，按数据模型显式归 uibe（非写路径默认）。
+  const row = getDb().prepare('SELECT data_json FROM accounts WHERE id = ?').get(userId) as { data_json?: string } | undefined;
+  if (!row?.data_json) return 'uibe';
+  try {
+    return (JSON.parse(row.data_json) as { campusId?: string }).campusId ?? 'uibe';
+  } catch {
+    return 'uibe';
+  }
+}
 
 export type UserSignalType =
   | 'dialog'
@@ -145,7 +164,7 @@ registerSignalCollector('bottle', (userId, limit) => {
 });
 
 registerSignalCollector('checkin', (userId, limit) => {
-  return listWellbeingCheckins(userId, limit)
+  return listWellbeingCheckins(userId, limit, campusOfUser(userId))
     .filter((c) => !c.skipped)
     .map((c) => ({
       type: 'checkin' as const,
@@ -163,7 +182,7 @@ registerSignalCollector('plan', (userId, limit) => {
 });
 
 registerSignalCollector('reflection', (userId, limit) => {
-  return listReflections(userId, undefined, limit).map((r) => ({
+  return listReflections(userId, undefined, limit, campusOfUser(userId)).map((r) => ({
     type: 'reflection' as const,
     occurredAt: r.createdAt,
     text: `${r.scope === 'weekly' ? '周复盘' : '晚间复盘'}：${[...r.lines, r.helped && `有用：${r.helped}`, r.notHelped && `没用：${r.notHelped}`].filter(Boolean).join('；')}`

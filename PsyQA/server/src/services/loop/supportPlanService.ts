@@ -1,5 +1,4 @@
-﻿import { getDb } from '../../db/database';
-import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
+import { getDb } from '../../db/database';
 
 export type PlanStatus = 'active' | 'adjusted' | 'completed' | 'archived';
 export type ActionStatus = 'pending' | 'done' | 'partial' | 'skipped';
@@ -72,7 +71,7 @@ export function createSupportPlan(
   goalText: string,
   actions: { day?: string; actionText: string }[],
   source = 'manual',
-  campusId: string = DEFAULT_CAMPUS_ID
+  campusId: string
 ): SupportPlan {
   const goal = String(goalText ?? '').trim().slice(0, 200);
   if (!goal) throw new Error('周目标不能为空');
@@ -99,21 +98,21 @@ export function createSupportPlan(
   return getPlanById(userId, planId, campusId)!;
 }
 
-export function getActivePlan(userId: string, campusId: string = DEFAULT_CAMPUS_ID): SupportPlan | null {
+export function getActivePlan(userId: string, campusId: string): SupportPlan | null {
   const row = getDb()
     .prepare("SELECT * FROM support_plans WHERE user_id = ? AND campus_id = ? AND status = 'active' ORDER BY updated_at DESC, id DESC LIMIT 1")
     .get(userId, campusId) as Record<string, unknown> | undefined;
   return row ? mapPlan(row) : null;
 }
 
-export function getPlanById(userId: string, planId: number, campusId: string = DEFAULT_CAMPUS_ID): SupportPlan | null {
+export function getPlanById(userId: string, planId: number, campusId: string): SupportPlan | null {
   const row = getDb()
     .prepare('SELECT * FROM support_plans WHERE id = ? AND user_id = ? AND campus_id = ?')
     .get(planId, userId, campusId) as Record<string, unknown> | undefined;
   return row ? mapPlan(row) : null;
 }
 
-export function listPlans(userId: string, limit = 8, campusId: string = DEFAULT_CAMPUS_ID): SupportPlan[] {
+export function listPlans(userId: string, limit = 8, campusId: string): SupportPlan[] {
   const rows = getDb()
     .prepare('SELECT * FROM support_plans WHERE user_id = ? AND campus_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?')
     .all(userId, campusId, limit) as Array<Record<string, unknown>>;
@@ -121,13 +120,13 @@ export function listPlans(userId: string, limit = 8, campusId: string = DEFAULT_
 }
 
 /** 标记微行动状态：done/partial/skipped 都是合法结果，不评判 */
-export function updateActionStatus(userId: string, actionId: number, status: ActionStatus): PlanAction | null {
+export function updateActionStatus(userId: string, actionId: number, status: ActionStatus, campusId: string): PlanAction | null {
   if (!ACTION_STATUSES.includes(status)) throw new Error('无效状态');
   const db = getDb();
   const doneAt = status === 'pending' ? null : now();
   const res = db
-    .prepare('UPDATE plan_actions SET status = ?, done_at = ? WHERE id = ? AND user_id = ?')
-    .run(status, doneAt, actionId, userId);
+    .prepare('UPDATE plan_actions SET status = ?, done_at = ? WHERE id = ? AND user_id = ? AND campus_id = ?')
+    .run(status, doneAt, actionId, userId, campusId);
   if (res.changes === 0) return null;
   const row = db.prepare('SELECT * FROM plan_actions WHERE id = ?').get(actionId) as Record<string, unknown>;
   return mapAction(row);
@@ -158,10 +157,10 @@ export function adjustPlan(
   planId: number,
   goalText: string,
   actions: { day?: string; actionText: string }[],
-  campusId: string = DEFAULT_CAMPUS_ID
+  campusId: string
 ): SupportPlan | null {
   const db = getDb();
-  const owned = db.prepare('SELECT id FROM support_plans WHERE id = ? AND user_id = ?').get(planId, userId);
+  const owned = db.prepare('SELECT id FROM support_plans WHERE id = ? AND user_id = ? AND campus_id = ?').get(planId, userId, campusId);
   if (!owned) return null;
   const ts = now();
   const tx = db.transaction(() => {

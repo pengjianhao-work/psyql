@@ -41,6 +41,8 @@ export type LoopToolName =
 export interface LoopToolContext {
   /** 本轮已评估的风险等级；high/critical 时除 safety_check 外全部阻断 */
   riskLevel?: RiskLevel;
+  /** 租户归属：写操作必须显式带租户，缺失即编译错误（SEC-14 写隔离） */
+  campusId: string;
 }
 
 export interface LoopToolResult {
@@ -60,19 +62,19 @@ export function executeLoopTool(
   userId: string,
   name: LoopToolName,
   input: Record<string, unknown> = {},
-  ctx: LoopToolContext = {}
+  ctx: LoopToolContext
 ): LoopToolResult {
   if (isHighRisk(ctx.riskLevel) && !SAFETY_ONLY_TOOLS.has(name)) {
     return { ok: false, tool: name, blocked: true, output: SAFETY_BLOCK_MSG };
   }
   try {
-    return { ok: true, tool: name, output: dispatch(userId, name, input) };
+    return { ok: true, tool: name, output: dispatch(userId, name, input, ctx.campusId) };
   } catch (err) {
     return { ok: false, tool: name, output: err instanceof Error ? err.message : String(err) };
   }
 }
 
-function dispatch(userId: string, name: LoopToolName, input: Record<string, unknown>): unknown {
+function dispatch(userId: string, name: LoopToolName, input: Record<string, unknown>, campusId: string): unknown {
   switch (name) {
     case 'safety_check': {
       const r = assessRisk(String(input.text ?? ''));
@@ -97,20 +99,20 @@ function dispatch(userId: string, name: LoopToolName, input: Record<string, unkn
 
     case 'create_support_plan': {
       const actions = normalizeActions(input.actions);
-      return createSupportPlan(userId, String(input.goalText ?? ''), actions, 'agent');
+      return createSupportPlan(userId, String(input.goalText ?? ''), actions, 'agent', campusId);
     }
 
     case 'adjust_plan': {
       const planId = Number(input.planId);
       if (!Number.isFinite(planId)) throw new Error('planId 必填');
-      return adjustPlan(userId, planId, String(input.goalText ?? ''), normalizeActions(input.actions));
+      return adjustPlan(userId, planId, String(input.goalText ?? ''), normalizeActions(input.actions), campusId);
     }
 
     case 'log_micro_action': {
       // 两种写入：标记计划内行动 / 记录一次自由练习（practice_logs）
       if (input.actionId != null) {
         const status = String(input.status ?? 'done') as ActionStatus;
-        return updateActionStatus(userId, Number(input.actionId), status);
+        return updateActionStatus(userId, Number(input.actionId), status, campusId);
       }
       const kind = String(input.kind ?? 'practice').slice(0, 50);
       const outcome = ['done', 'partial', 'skipped'].includes(String(input.outcome))
@@ -118,8 +120,8 @@ function dispatch(userId: string, name: LoopToolName, input: Record<string, unkn
         : 'done';
       const db = getDb();
       const res = db
-        .prepare('INSERT INTO practice_logs (user_id, kind, ref_id, outcome, logged_at) VALUES (?,?,?,?,?)')
-        .run(userId, kind, input.refId != null ? Number(input.refId) : null, outcome, new Date().toISOString());
+        .prepare('INSERT INTO practice_logs (user_id, kind, ref_id, outcome, logged_at, campus_id) VALUES (?,?,?,?,?,?)')
+        .run(userId, kind, input.refId != null ? Number(input.refId) : null, outcome, new Date().toISOString(), campusId);
       return { id: Number(res.lastInsertRowid), kind, outcome };
     }
 
@@ -131,7 +133,7 @@ function dispatch(userId: string, name: LoopToolName, input: Record<string, unkn
         helped: input.helped != null ? String(input.helped) : undefined,
         notHelped: input.notHelped != null ? String(input.notHelped) : undefined,
         adjustNote: input.adjustNote != null ? String(input.adjustNote) : undefined
-      });
+      }, campusId);
     }
 
     case 'suggest_practice': {

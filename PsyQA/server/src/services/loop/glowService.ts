@@ -5,7 +5,6 @@
  * 计算只读既有的 plan_actions / reflections / accounts，无持久化依赖表。
  */
 import { getDb } from '../../db/database';
-import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 
 export interface GlowState {
   light: 0 | 1 | 2 | 3;
@@ -73,7 +72,7 @@ export function glowCopy(light: number, acts: number): string {
   return `这周你照顾了自己 ${acts} 次，微光很亮。`;
 }
 
-export function computeGlow(userId: string, campusId: string = DEFAULT_CAMPUS_ID, weekOf = glowWeekStart()): GlowState {
+export function computeGlow(userId: string, campusId: string, weekOf = glowWeekStart()): GlowState {
   const db = getDb();
   const end = addDays(weekOf, 7);
 

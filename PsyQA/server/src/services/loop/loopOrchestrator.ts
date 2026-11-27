@@ -10,7 +10,6 @@
  * 全部确定性聚合，不依赖 LLM。
  */
 import { getDb } from '../../db/database';
-import { DEFAULT_CAMPUS_ID } from '../../utils/campus';
 import { computeGlow, glowWeekStart, isGlowEnabled, type GlowState } from './glowService';
 import { activeForToday, type ThemePack } from './themePackService';
 import { listWellbeingCheckins, type WellbeingCheckin } from './checkinService';
@@ -41,13 +40,13 @@ export interface TodayState {
   themePacks?: ThemePack[];
 }
 
-export function getTodayState(userId: string, today = dayKey(), campusId: string = DEFAULT_CAMPUS_ID): TodayState {
+export function getTodayState(userId: string, today = dayKey(), campusId: string): TodayState {
   const checkin = listWellbeingCheckins(userId, 14, campusId).find((c) => c.createdAt.slice(0, 10) === today) ?? null;
-  const plan = getActivePlan(userId);
+  const plan = getActivePlan(userId, campusId);
   const db = getDb();
   const reflectionDone = !!db
-    .prepare("SELECT 1 FROM reflections WHERE user_id = ? AND scope = 'evening' AND substr(created_at,1,10) = ? LIMIT 1")
-    .get(userId, today);
+    .prepare("SELECT 1 FROM reflections WHERE user_id = ? AND scope = 'evening' AND substr(created_at,1,10) = ? AND campus_id = ? LIMIT 1")
+    .get(userId, today, campusId);
 
   const todayActions = plan
     ? plan.actions
@@ -106,26 +105,26 @@ const avg = (vals: (number | null)[]): number | null => {
   return xs.length ? Math.round((xs.reduce((s, v) => s + v, 0) / xs.length) * 10) / 10 : null;
 };
 
-export function getWeeklySummary(userId: string, weekOf = weekStart()): WeeklySummary {
+export function getWeeklySummary(userId: string, weekOf = weekStart(), campusId: string): WeeklySummary {
   const db = getDb();
   const end = addDays(weekOf, 7);
 
   const checkins = db
-    .prepare('SELECT * FROM wellbeing_checkins WHERE user_id = ? AND created_at >= ? AND created_at < ?')
-    .all(userId, weekOf, end) as Record<string, unknown>[];
+    .prepare('SELECT * FROM wellbeing_checkins WHERE user_id = ? AND created_at >= ? AND created_at < ? AND campus_id = ?')
+    .all(userId, weekOf, end, campusId) as Record<string, unknown>[];
   const real = checkins.filter((c) => c.skipped !== 1);
 
   const actionRows = db
-    .prepare('SELECT status FROM plan_actions WHERE user_id = ? AND day >= ? AND day < ?')
-    .all(userId, weekOf, end) as { status: string }[];
+    .prepare('SELECT status FROM plan_actions WHERE user_id = ? AND day >= ? AND day < ? AND campus_id = ?')
+    .all(userId, weekOf, end, campusId) as { status: string }[];
   const actions = { done: 0, partial: 0, skipped: 0, pending: 0 };
   for (const r of actionRows) {
     if (r.status in actions) actions[r.status as keyof typeof actions] += 1;
   }
 
   const reflRows = db
-    .prepare('SELECT scope FROM reflections WHERE user_id = ? AND created_at >= ? AND created_at < ?')
-    .all(userId, weekOf, end) as { scope: string }[];
+    .prepare('SELECT scope FROM reflections WHERE user_id = ? AND created_at >= ? AND created_at < ? AND campus_id = ?')
+    .all(userId, weekOf, end, campusId) as { scope: string }[];
 
   const metrics: WeekMetrics = {
     checkinDays: new Set(real.map((c) => String(c.created_at).slice(0, 10))).size,
@@ -142,14 +141,14 @@ export function getWeeklySummary(userId: string, weekOf = weekStart()): WeeklySu
   };
 
   // 过期 active 计划收口为 completed（周复盘即收口点，未完成不惩罚）
-  db.prepare("UPDATE support_plans SET status = 'completed', updated_at = ? WHERE user_id = ? AND status = 'active' AND week_of < ?")
-    .run(new Date().toISOString(), userId, weekOf);
+  db.prepare("UPDATE support_plans SET status = 'completed', updated_at = ? WHERE user_id = ? AND status = 'active' AND week_of < ? AND campus_id = ?")
+    .run(new Date().toISOString(), userId, weekOf, campusId);
 
   const period = `week:${weekOf}`;
   db.prepare(
-    'INSERT INTO progress_snapshots (user_id, period, metrics_json, created_at) VALUES (?,?,?,?) ' +
+    'INSERT INTO progress_snapshots (user_id, period, metrics_json, created_at, campus_id) VALUES (?,?,?,?,?) ' +
       'ON CONFLICT(user_id, period) DO UPDATE SET metrics_json = excluded.metrics_json, created_at = excluded.created_at'
-  ).run(userId, period, JSON.stringify(metrics), new Date().toISOString());
+  ).run(userId, period, JSON.stringify(metrics), new Date().toISOString(), campusId);
 
   return { period, weekOf, metrics, text: renderWeekText(metrics) };
 }

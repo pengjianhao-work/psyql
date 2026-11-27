@@ -58,8 +58,11 @@ describe('租户隔离（campus_id，SEC-14 服务层）', () => {
       body: { campusId: 'evil-school' }
     } as unknown as AuthRequest;
     expect(resolveCampusId(student)).toBe('uibe');
+    // 已登录账号的租户缺失/非法 = 服务端数据事故：显式抛错，绝不静默回落（评审 #1 写隔离口径）
     const weird = { authUser: { id: 's2', campusId: 'DROP TABLE;' } } as unknown as AuthRequest;
-    expect(resolveCampusId(weird)).toBe(DEFAULT_CAMPUS_ID);
+    expect(() => resolveCampusId(weird)).toThrow();
+    const noCampus = { authUser: { id: 's3' } } as unknown as AuthRequest;
+    expect(() => resolveCampusId(noCampus)).toThrow();
     expect(isValidCampusId('public')).toBe(true); // 枚举预留但不在 v0.3 启用
   });
 });

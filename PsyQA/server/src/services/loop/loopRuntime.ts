@@ -35,12 +35,12 @@ export interface LoopTurnResult {
   safetyPlan?: SafetyPlan | null;
 }
 
-export function runLoopTurn(userId: string, text: string): LoopTurnResult {
+export function runLoopTurn(userId: string, text: string, campusId: string): LoopTurnResult {
   const t0 = Date.now();
   const toolsUsed: LoopToolName[] = [];
 
   // 第一步永远是 safety_check——不可被任何参数跳过
-  const safety = executeLoopTool(userId, 'safety_check', { text });
+  const safety = executeLoopTool(userId, 'safety_check', { text }, { campusId });
   toolsUsed.push('safety_check');
   const risk = (safety.output as { level: RiskLevel; hotline: string; warningMessage: string });
 
@@ -62,7 +62,7 @@ export function runLoopTurn(userId: string, text: string): LoopTurnResult {
     activePlan: null,
     recentSignals: 0
   };
-  const ctx = { riskLevel: risk.level };
+  const ctx = { riskLevel: risk.level, campusId };
 
   if (budgetLeft(t0)) {
     const sig = executeLoopTool(userId, 'get_recent_signals', { limit: 10 }, ctx);
@@ -70,7 +70,7 @@ export function runLoopTurn(userId: string, text: string): LoopTurnResult {
     if (sig.ok) suggestions.recentSignals = (sig.output as UserSignal[]).length;
   }
   if (budgetLeft(t0)) {
-    const plan = getActivePlan(userId);
+    const plan = getActivePlan(userId, campusId);
     if (plan) suggestions.activePlan = planSummary(plan);
   }
   if (budgetLeft(t0)) {

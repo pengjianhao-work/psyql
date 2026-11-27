@@ -41,7 +41,7 @@ describe('themePack：压力日历（FR-15 / SEC-15 / SEC-18）', () => {
     createThemePack(input(), 'uibe', 'counselor-1');
     transitionThemePack('pack-test-1', 'submit', 'counselor-1', 'uibe');
     transitionThemePack('pack-test-1', 'publish', 'counselor-1', 'uibe');
-    const s = getTodayState('tp_user1');
+    const s = getTodayState('tp_user1', undefined, 'uibe');
     expect(s.themePacks).toBeUndefined();
     // 发现面可见但未开启
     const list = listForStudent('tp_user1', 'uibe');
@@ -50,14 +50,14 @@ describe('themePack：压力日历（FR-15 / SEC-15 / SEC-18）', () => {
   });
 
   it('opt-in 后 /today 下发主题卡；关闭后字段整个消失且无挽回文案', () => {
-    setThemePackOptIn('tp_user1', 'pack-test-1', true);
-    const s1 = getTodayState('tp_user1');
+    setThemePackOptIn('tp_user1', 'pack-test-1', true, 'uibe');
+    const s1 = getTodayState('tp_user1', undefined, 'uibe');
     expect(s1.themePacks?.length).toBe(1);
     expect(s1.themePacks?.[0].id).toBe('pack-test-1');
     expect(JSON.stringify(s1)).not.toContain('错过');
 
-    setThemePackOptIn('tp_user1', 'pack-test-1', false);
-    expect(getTodayState('tp_user1').themePacks).toBeUndefined();
+    setThemePackOptIn('tp_user1', 'pack-test-1', false, 'uibe');
+    expect(getTodayState('tp_user1', undefined, 'uibe').themePacks).toBeUndefined();
   });
 
   it('SEC-15：draft/in_review 内容不下发；draft 直接 publish 被状态机拒绝', () => {
@@ -136,7 +136,7 @@ describe('themePack：压力日历（FR-15 / SEC-15 / SEC-18）', () => {
     createThemePack(input({ id: 'pack-iso' }), 'uibe', 'counselor-1');
     transitionThemePack('pack-iso', 'submit', 'counselor-1', 'uibe');
     transitionThemePack('pack-iso', 'publish', 'counselor-1', 'uibe');
-    setThemePackOptIn('tp_user6', 'pack-iso', true);
+    setThemePackOptIn('tp_user6', 'pack-iso', true, 'uibe');
     expect(activeForToday('tp_user6', 'uibe').length).toBe(1);
     expect(activeForToday('tp_user6', 'other-campus').length).toBe(0);
   });
