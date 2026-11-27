@@ -5,7 +5,7 @@ import { DonutChart, paletteColor } from '../components/charts';
 import { SchoolPermissionsCard } from './SchoolPermissionsCard';
 import { SchoolWeatherSection } from './SchoolWeatherSection';
 import { useSchoolSession } from './useSchoolSession';
-import { stressLevelClass } from './schoolLabels';
+import { formatEmotion, stressLevelClass } from './schoolLabels';
 
 const EMPTY_STATS: SchoolDashboardStats = {
   totalConsultations: 0,
@@ -56,7 +56,8 @@ function RankBarList({
   return (
     <ul className="school-rank-list school-rank-bars">
       {items.map((item, idx) => {
-        const name = (item[nameKey] as string) || '—';
+        const raw = (item[nameKey] as string) || '—';
+        const name = nameKey === 'emotion' ? formatEmotion(raw) : raw;
         return (
           <li key={`${name}-${idx}`}>
             <div className="school-rank-row">
@@ -291,7 +292,7 @@ const SchoolDashboard: React.FC = () => {
           <div className="school-viz-split">
             <DonutChart
               segments={stats.emotionTop3.map((e, i) => ({
-                label: e.emotion || '—',
+                label: formatEmotion(e.emotion),
                 value: e.count,
                 color: paletteColor(i + 3)
               }))}

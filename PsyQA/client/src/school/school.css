@@ -2,90 +2,129 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-page, #f4f7f5);
+  background: #f4f7f5;
 }
 
-.school-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.5rem;
-  background: linear-gradient(135deg, #2d6a4f 0%, #40916c 100%);
-  color: #fff;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-}
-
-.school-brand {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-.school-brand h1 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-.school-brand p {
-  margin: 0.2rem 0 0;
-  opacity: 0.9;
-  font-size: 0.85rem;
-}
-
-.school-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.school-user-badge {
-  background: rgba(255, 255, 255, 0.15);
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.9rem;
-}
-
-.school-body {
+.school-shell {
   display: flex;
   flex: 1;
   min-height: 0;
 }
 
+/* 全高深松绿侧栏（对齐设计目标稿） */
 .school-nav {
-  width: 200px;
-  padding: 1.25rem 0.75rem;
-  background: #fff;
-  border-right: 1px solid #e2e8e4;
+  width: 216px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  position: sticky;
+  top: 0;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  background: linear-gradient(175deg, #264e42 0%, #1d3f34 60%, #183329 100%);
+  color: rgba(255, 255, 255, 0.78);
+  padding: 1.25rem 0.85rem 1rem;
+  box-sizing: border-box;
 }
 
-.school-nav a {
-  padding: 0.65rem 1rem;
+.school-brand {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem 1.1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 1rem;
+}
+
+.school-brand-icon {
+  font-size: 1.4rem;
+}
+
+.school-brand h1 {
+  margin: 0;
+  font-size: 1.02rem;
+  color: #fff;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.school-brand p {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.school-nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.school-nav-links a {
+  padding: 0.62rem 0.9rem;
   border-radius: 8px;
-  color: #2d3748;
+  color: rgba(255, 255, 255, 0.72);
   text-decoration: none;
   font-weight: 500;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: background 0.15s ease;
 }
 
-.school-nav a.active,
-.school-nav a:hover {
-  background: #e8f5e9;
-  color: #1b4332;
+.school-nav-links a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.school-nav-links a.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.school-nav-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.school-user-badge {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.school-logout-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.school-logout-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .school-main {
   flex: 1;
-  padding: 1.5rem;
+  padding: 1.5rem 1.75rem;
   overflow: auto;
+  min-width: 0;
 }
 
 .school-card {
   background: #fff;
   border-radius: 12px;
   padding: 1.25rem;
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(30, 60, 50, 0.06);
+  box-shadow: 0 2px 10px rgba(30, 60, 50, 0.04);
   margin-bottom: 1rem;
 }
 
@@ -502,4 +541,154 @@
   .school-students-layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* 侧栏内告警计数与管理端标记 */
+.school-nav-badge {
+  margin-left: auto;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.school-nav-admin-badge {
+  margin-top: 0.4rem;
+  align-self: flex-start;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+}
+/* ===== 看板质感补齐（对齐设计稿） ===== */
+/* 学校端按钮紧凑化：save-care-btn 在学生端是通栏大按钮，这里改为轻量次级按钮 */
+.school-app .save-care-btn {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.85rem;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.school-app .save-care-btn.small {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.school-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.school-page-head-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 快捷入口胶囊化 */
+.school-quick-links {
+  display: flex;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.school-quick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  background: #fff;
+  border: 1px solid rgba(30, 60, 50, 0.12);
+  border-radius: 999px;
+  color: #264e42;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.school-quick-link:hover {
+  border-color: rgba(30, 60, 50, 0.3);
+  box-shadow: 0 2px 8px rgba(30, 60, 50, 0.08);
+}
+
+.school-quick-link .school-nav-badge {
+  margin-left: 0;
+}
+
+/* 排名行：序号/名称/计数分位对齐，消除粘连 */
+.school-rank-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.3rem;
+}
+
+.school-rank-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #1f2f2a;
+  min-width: 0;
+}
+
+.school-rank-index {
+  flex-shrink: 0;
+  width: 1.1rem;
+  font-size: 0.78rem;
+  color: #9aa8a0;
+  font-weight: 600;
+}
+
+.school-rank-meta {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: #7c877f;
+  white-space: nowrap;
+}
+
+.school-rank-track {
+  height: 5px;
+  background: rgba(30, 60, 50, 0.07);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.7rem;
+}
+
+.school-rank-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4a7d68, #6a9c86);
+  border-radius: 999px;
+}
+
+/* 统计卡 hint 与链接态 */
+.school-stat-hint {
+  display: block;
+  font-size: 0.78rem;
+  color: #7c877f;
+  margin-top: 0.2rem;
+}
+
+.school-stat-link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.school-stat-link:hover {
+  box-shadow: 0 4px 14px rgba(30, 60, 50, 0.1);
 }
