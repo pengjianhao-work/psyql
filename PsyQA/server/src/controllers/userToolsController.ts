@@ -35,7 +35,12 @@ export function postMoodCheckin(req: AuthRequest, res: Response): void {
     return;
   }
   try {
-    const checkin = addMoodCheckin(userId, mood, req.body?.note ? String(req.body.note) : undefined);
+    const checkin = addMoodCheckin(
+      userId,
+      mood,
+      req.body?.note ? String(req.body.note) : undefined,
+      req.body?.date ? String(req.body.date) : undefined
+    );
     res.json({ checkin });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : '保存失败' });

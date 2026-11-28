@@ -1509,9 +1509,10 @@ export interface MoodCheckin {
 export async function submitMoodCheckin(
   userId: string,
   mood: string,
-  note?: string
+  note?: string,
+  date?: string
 ): Promise<{ checkin: MoodCheckin }> {
-  const { data } = await api.post('/mood-checkin', { userId, mood, note });
+  const { data } = await api.post('/mood-checkin', { userId, mood, note, date });
   return data;
 }
 

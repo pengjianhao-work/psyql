@@ -83,7 +83,6 @@ export const TaskBoardPanel: React.FC<TaskBoardPanelProps> = ({ userId }) => {
   return (
     <div className="task-board-panel">
       <div className="task-board-head">
-        <h4>打卡看板</h4>
         <span className="task-board-streak" title="连续完成任务的天数">
           🔥 {board.stats.streakDays} 天
         </span>

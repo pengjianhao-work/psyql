@@ -8035,3 +8035,125 @@ input[type='range'] { accent-color: var(--psy-primary); }
   padding: 7px 20px;
   font-size: 12.5px;
 }
+
+/* ========== 记录页细节精修 ========== */
+/* 情绪打卡胶囊不换行不碎字 */
+.mood-checkin-card .helpful-row {
+  flex-wrap: wrap;
+}
+
+.mood-checkin-card .helpful-btn {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  border-color: rgba(46, 90, 76, 0.22);
+  color: var(--psy-text-muted);
+  transition: all 0.18s ease;
+}
+
+.mood-checkin-card .helpful-btn:hover {
+  border-color: var(--psy-primary);
+  color: var(--psy-primary);
+}
+
+.mood-checkin-card .helpful-btn.active {
+  background: var(--psy-primary);
+  border-color: var(--psy-primary);
+  color: #fff;
+}
+
+/* 日历格子可点击化 */
+button.emotion-rhythm-day {
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  width: 100%;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+button.emotion-rhythm-day:hover:not(.future) {
+  transform: scale(1.06);
+  box-shadow: 0 3px 10px rgba(23, 51, 42, 0.15);
+  z-index: 1;
+}
+
+button.emotion-rhythm-day.future {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+button.emotion-rhythm-day.selected {
+  outline: 2px solid var(--psy-primary);
+  outline-offset: 1px;
+}
+
+/* 日级填写面板 */
+.rhythm-day-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--psy-radius-md);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(46, 90, 76, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rhythm-day-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--psy-primary-dark);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rhythm-day-close {
+  border: none;
+  background: none;
+  color: var(--psy-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.rhythm-day-close:hover {
+  color: var(--psy-primary);
+}
+
+.rhythm-day-note {
+  padding: 8px 10px;
+  border: 1px solid rgba(46, 90, 76, 0.16);
+  border-radius: var(--psy-radius-sm);
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+}
+
+.rhythm-day-note:focus {
+  outline: none;
+  border-color: var(--psy-primary);
+  box-shadow: 0 0 0 2px rgba(46, 90, 76, 0.1);
+}
+
+.rhythm-day-submit {
+  flex: none;
+  align-self: flex-end;
+  padding: 8px 22px;
+  font-size: 13px;
+}
+
+.rhythm-day-feedback {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--psy-primary-dark);
+}
+
+/* 日记胶囊行留白 */
+.journal-mood-capsules {
+  flex: 1;
+}

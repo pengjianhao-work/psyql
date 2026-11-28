@@ -123,18 +123,18 @@ export const JournalPanel: React.FC<JournalPanelProps> = ({ userId }) => {
           onChange={(e) => setBody(e.target.value)}
         />
         <div className="journal-editor-row">
-          <select
-            className="journal-mood-select"
-            value={moodTag}
-            onChange={(e) => setMoodTag(e.target.value)}
-          >
-            <option value="">心情（可选）</option>
+          <div className="bottle-mood-capsules journal-mood-capsules" role="group" aria-label="心情（可选）">
             {MOOD_OPTIONS.map((option) => (
-              <option key={option} value={option}>
+              <button
+                key={option}
+                type="button"
+                className={`bottle-mood-cap${moodTag === option ? ' active' : ''}`}
+                onClick={() => setMoodTag(moodTag === option ? '' : option)}
+              >
                 {option}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
           <button
             type="button"
             className="agent-profile-btn small"

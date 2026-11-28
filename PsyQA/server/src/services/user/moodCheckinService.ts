@@ -11,13 +11,27 @@ export interface MoodCheckin {
 const MAX_MOOD_LEN = 20;
 const MAX_NOTE_LEN = 200;
 
-export function addMoodCheckin(userId: string, mood: string, note?: string): MoodCheckin {
+export function addMoodCheckin(userId: string, mood: string, note?: string, date?: string): MoodCheckin {
   const cleanMood = mood.trim().slice(0, MAX_MOOD_LEN);
   if (!cleanMood) {
     throw new Error('mood 不能为空');
   }
   const cleanNote = note?.trim().slice(0, MAX_NOTE_LEN) || null;
-  const createdAt = new Date().toISOString();
+  let createdAt = new Date().toISOString();
+  if (date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error('date 格式需为 YYYY-MM-DD');
+    }
+    const todayLocal = new Date();
+    const mm = String(todayLocal.getMonth() + 1).padStart(2, '0');
+    const dd = String(todayLocal.getDate()).padStart(2, '0');
+    const todayStr = `${todayLocal.getFullYear()}-${mm}-${dd}`;
+    if (date > todayStr) {
+      throw new Error('不能给未来的日子打卡');
+    }
+    // 回填统一落在当日正午 UTC，避免时区边界把日期挤到前一天
+    createdAt = `${date}T12:00:00.000Z`;
+  }
   const result = getDb()
     .prepare('INSERT INTO mood_checkins(user_id, mood, note, created_at) VALUES(?, ?, ?, ?)')
     .run(userId, cleanMood, cleanNote, createdAt);
