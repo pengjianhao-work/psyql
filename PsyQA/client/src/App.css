@@ -8465,3 +8465,42 @@ a.safety-clarify-tip:hover {
   color: #6b7d72;
   line-height: 1.5;
 }
+
+/* ========== 对话页画像卡片暖色收编（覆写尾部生效） ========== */
+.agent-profile-card {
+  background: linear-gradient(135deg, rgba(126, 163, 140, 0.1) 0%, #fdfcf7 100%);
+  border: 1px solid rgba(126, 163, 140, 0.28);
+}
+
+.agent-profile-card h4 {
+  color: #24473c;
+}
+
+.agent-profile-hint,
+.agent-profile-dl dt {
+  color: #6b7d72;
+}
+
+.agent-profile-dl dd {
+  color: #2c3e35;
+}
+
+.agent-profile-section {
+  color: #45564c;
+}
+
+/* 画像卡内的标签胶囊：紫罗兰系换植物系 */
+.agent-profile-card .tag,
+.agent-profile-card [class*="tag"],
+.agent-profile-card [class*="badge"] {
+  background: rgba(126, 163, 140, 0.14) !important;
+  color: #3d6651 !important;
+  border-color: rgba(126, 163, 140, 0.3) !important;
+}
+
+/* 情绪/困扰语义胶囊保留语义色但换暖调 */
+.agent-profile-card [class*="risk"],
+.agent-profile-card [class*="concern"] {
+  background: rgba(214, 124, 92, 0.12) !important;
+  color: #9a5238 !important;
+}
