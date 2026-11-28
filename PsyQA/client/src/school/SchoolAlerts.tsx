@@ -7,6 +7,21 @@ import {
   SchoolAlertItem
 } from '../api';
 
+const SUMMARY_RISK_LABELS: Record<string, string> = {
+  critical: '危急',
+  high: '偏高',
+  medium: '中等',
+  low: '低'
+};
+
+/** 早期告警摘要里拼了英文风险枚举，显示时归一（新数据已由服务端汉化） */
+function localizeSummary(text: string): string {
+  return text.replace(
+    /风险关注：(critical|high|medium|low)/g,
+    (_, level) => `风险关注：${SUMMARY_RISK_LABELS[level] ?? level}`
+  );
+}
+
 const tierOptions = [
   { value: '', label: '全部分层' },
   { value: '1', label: '一级（2h SLA）' },
@@ -162,7 +177,7 @@ const SchoolAlerts: React.FC = () => {
               </span>
               <span className="badge status">{statusLabel[a.status] || a.status}</span>
             </div>
-            <p>{a.summary}</p>
+            <p>{localizeSummary(a.summary)}</p>
             {a.riskKeywords.length > 0 && (
               <div className="school-tags">
                 {a.riskKeywords.map((k) => (
