@@ -8157,3 +8157,311 @@ button.emotion-rhythm-day.selected {
 .journal-mood-capsules {
   flex: 1;
 }
+
+/* ========== 灰区澄清弹窗 ========== */
+.safety-clarify-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 32, 28, 0.45);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 900;
+  padding: 20px;
+}
+
+.safety-clarify-card {
+  background: linear-gradient(180deg, #fdfcf7, #f4f2e9);
+  border-radius: 20px;
+  padding: 26px 26px 22px;
+  max-width: 420px;
+  width: 100%;
+  box-shadow: 0 18px 50px rgba(23, 32, 28, 0.25);
+  border: 1px solid rgba(126, 163, 140, 0.25);
+  text-align: center;
+}
+
+.safety-clarify-art {
+  margin-bottom: 6px;
+}
+
+.safety-clarify-card h3 {
+  margin: 4px 0 10px;
+  color: var(--psy-primary-dark, #1e3f34);
+  font-size: 17px;
+}
+
+.safety-clarify-text {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #4a5a51;
+  text-align: left;
+  margin: 0 0 14px;
+}
+
+.safety-clarify-tips {
+  text-align: left;
+  background: rgba(126, 163, 140, 0.1);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.safety-clarify-tips-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--psy-primary-dark, #1e3f34);
+}
+
+.safety-clarify-tip {
+  font-size: 13px;
+  color: #3d6651;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+a.safety-clarify-tip:hover {
+  text-decoration: underline;
+}
+
+.safety-clarify-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.safety-clarify-btn-secondary {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 90, 76, 0.25);
+  background: transparent;
+  color: #4a5a51;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.safety-clarify-btn-secondary:hover {
+  background: rgba(46, 90, 76, 0.06);
+}
+
+.safety-clarify-btn-primary {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #2e5a4c, #24473c);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 4px 14px rgba(36, 71, 60, 0.3);
+}
+
+.safety-clarify-btn-primary:hover {
+  transform: translateY(-1px);
+}
+
+/* ========== 呼吸训练互动页 ========== */
+.breathing-mask {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(160deg, rgba(237, 240, 231, 0.97), rgba(223, 233, 224, 0.97));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 920;
+  padding: 20px;
+}
+
+.breathing-card {
+  position: relative;
+  max-width: 400px;
+  width: 100%;
+  text-align: center;
+  padding: 20px;
+}
+
+.breathing-subtitle {
+  font-size: 13px;
+  color: #5a6f64;
+  margin: 0 0 18px;
+}
+
+.breathing-orb {
+  width: 150px;
+  height: 150px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 35%, rgba(126, 163, 140, 0.35), rgba(126, 163, 140, 0.12));
+  transition: transform 4s ease-in-out;
+}
+
+.breathing-orb.inhale {
+  transform: scale(1.18);
+  transition-duration: 4s;
+}
+
+.breathing-orb.exhale {
+  transform: scale(0.92);
+  transition-duration: 6s;
+}
+
+.breathing-orb.paused {
+  opacity: 0.55;
+}
+
+.breathing-orb-inner {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(212, 164, 76, 0.4), rgba(126, 163, 140, 0.35));
+  box-shadow: 0 0 34px rgba(126, 163, 140, 0.45);
+}
+
+.breathing-guide {
+  font-size: 15px;
+  color: var(--psy-primary-dark, #1e3f34);
+  margin: 0 0 16px;
+  font-weight: 500;
+}
+
+.breathing-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.breathing-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #5a6f64;
+}
+
+.breathing-bar-row span {
+  flex: none;
+  width: 84px;
+  text-align: right;
+}
+
+.breathing-bar-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(46, 90, 76, 0.1);
+  overflow: hidden;
+}
+
+.breathing-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 1s linear;
+}
+
+.breathing-bar-fill.inhale {
+  background: linear-gradient(90deg, #7ea38c, #5c8a70);
+}
+
+.breathing-bar-fill.exhale {
+  background: linear-gradient(90deg, #d4a44c, #c08d35);
+}
+
+.breathing-meta {
+  font-size: 12.5px;
+  color: #6b7d72;
+  margin: 0 0 18px;
+}
+
+.breathing-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.breathing-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: none;
+  background: none;
+  font-size: 24px;
+  color: #6b7d72;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+/* 训练任务的开始按钮 */
+.task-start-btn {
+  border: none;
+  background: linear-gradient(135deg, #2e5a4c, #24473c);
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 11.5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.task-start-btn:hover {
+  transform: translateY(-1px);
+}
+
+/* ========== 漂流瓶情绪温度条 ========== */
+.bottle-temperature {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(126, 163, 140, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bottle-temp-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #3d6651;
+  flex: none;
+}
+
+.bottle-temp-track {
+  flex: 1;
+  min-width: 90px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a8c8f0 0%, #d8e6c8 40%, #e8c89a 70%, #e89a8a 100%);
+  position: relative;
+}
+
+.bottle-temp-fill {
+  position: absolute;
+  left: 42%;
+  top: -2px;
+  width: 4px;
+  height: 12px;
+  border-radius: 2px;
+  background: #24473c;
+  opacity: 0.75;
+}
+
+.bottle-temp-hint {
+  flex-basis: 100%;
+  font-size: 11.5px;
+  color: #6b7d72;
+  line-height: 1.5;
+}

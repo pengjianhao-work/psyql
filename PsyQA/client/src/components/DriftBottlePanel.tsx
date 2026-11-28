@@ -215,6 +215,13 @@ export const DriftBottlePanel: React.FC<DriftBottlePanelProps> = ({ userId, onTh
             </div>
             {openId === b.id && (
               <div className="plaza-responses">
+                <div className="bottle-temperature" aria-hidden="true">
+                  <span className="bottle-temp-label">情绪温度</span>
+                  <div className="bottle-temp-track">
+                    <div className="bottle-temp-fill" />
+                  </div>
+                  <span className="bottle-temp-hint">如果这个瓶子让你想起自己的难受，回到「对话」和我们说说，不用一个人扛。</span>
+                </div>
                 {(responses[b.id] ?? []).map((r, i) => (
                   <p key={i} className="plaza-response-item">{r.body}</p>
                 ))}

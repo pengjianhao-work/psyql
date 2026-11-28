@@ -48,6 +48,7 @@ import {
 import { StudentStatusBar } from '../components/StudentStatusBar';
 import { GuestModeBanner } from '../components/GuestModeBanner';
 import { CrisisSupportBanner } from '../components/CrisisSupportBanner';
+import { SafetyClarifyModal } from '../components/SafetyClarifyModal';
 import { SymptomScreeningPanel } from '../components/SymptomScreeningPanel';
 import { suggestScreening } from './symptomScreening';
 import { ExportMenu, ExportFormat } from '../components/ExportMenu';
@@ -160,6 +161,9 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
   const streamPausedRef = useRef(false);
   const streamTokenBufferRef = useRef('');
   const [streamPaused, setStreamPaused] = useState(false);
+  const [grayClarify, setGrayClarify] = useState(false);
+  const [forceSupportBanner, setForceSupportBanner] = useState(false);
+  const grayShownFor = useRef<string | null>(null);
   const [pendingTranscriptRequests, setPendingTranscriptRequests] = useState<TranscriptViewRequest[]>([]);
   const refreshInsightsRef = useRef<(() => Promise<void>) | undefined>(undefined);
 
@@ -942,6 +946,14 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
         ? latestReport.risk.level
         : null;
 
+  useEffect(() => {
+    const level = latestReport?.risk?.level;
+    if (level === 'medium' && !grayShownFor.current && !crisisLevel) {
+      grayShownFor.current = 'shown';
+      setGrayClarify(true);
+    }
+  }, [latestReport, crisisLevel]);
+
   const recentUserMessages = messages.filter((m) => m.type === 'user').slice(-2).reverse();
   const suggestedScreening = suggestScreening(
     recentUserMessages[0]?.content ?? '',
@@ -1113,9 +1125,19 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
           </div>
         </div>
       )}
-      {crisisLevel && (
+      {grayClarify && !crisisLevel && (
+        <SafetyClarifyModal
+          hotline={latestReport?.risk?.hotline}
+          onStaySafe={() => setGrayClarify(false)}
+          onNeedMore={() => {
+            setGrayClarify(false);
+            setForceSupportBanner(true);
+          }}
+        />
+      )}
+      {(crisisLevel || forceSupportBanner) && (
         <CrisisSupportBanner
-          level={crisisLevel as 'high' | 'critical'}
+          level={(crisisLevel || 'high') as 'high' | 'critical'}
           hotline={latestReport?.risk?.hotline}
         />
       )}

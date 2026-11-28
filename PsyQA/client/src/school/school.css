@@ -1007,3 +1007,28 @@ aside.school-nav .school-logout-btn,
   box-shadow: none;
   align-self: flex-start;
 }
+
+/* 台账空态引导 */
+.school-ledger-empty {
+  text-align: center;
+  padding: 44px 20px 40px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.75), rgba(244,242,233,0.6));
+  border: 1px dashed rgba(126, 163, 140, 0.4);
+  border-radius: 16px;
+  margin-top: 8px;
+}
+
+.school-ledger-empty-title {
+  margin: 10px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #24473c;
+}
+
+.school-ledger-empty-text {
+  margin: 0 auto;
+  max-width: 380px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #6b7d72;
+}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { BreathingTrainingModal } from './BreathingTrainingModal';
 import {
   addTaskBoardTask,
   deleteTaskBoardTask,
@@ -73,6 +74,8 @@ export const TaskBoardPanel: React.FC<TaskBoardPanelProps> = ({ userId }) => {
     }
   };
 
+  const [trainingTask, setTrainingTask] = useState<{ id: number; title: string } | null>(null);
+
   if (!board) {
     return <div className="task-board-panel"><p className="agent-profile-muted">加载中…</p></div>;
   }
@@ -123,6 +126,15 @@ export const TaskBoardPanel: React.FC<TaskBoardPanelProps> = ({ userId }) => {
                 <span className="task-title">{task.title}</span>
               </label>
               <span className="task-meta">
+                {task.kind === 'training' && !done && (
+                  <button
+                    type="button"
+                    className="task-start-btn"
+                    onClick={() => setTrainingTask({ id: task.id, title: task.title })}
+                  >
+                    开始
+                  </button>
+                )}
                 <span className="group-tag">{task.kindLabel || '自定义'}</span>
                 {task.kind !== 'custom' && (
                   <button
@@ -157,6 +169,16 @@ export const TaskBoardPanel: React.FC<TaskBoardPanelProps> = ({ userId }) => {
       </div>
 
       {error && <p className="session-feedback-error">{error}</p>}
+      {trainingTask && (
+        <BreathingTrainingModal
+          title={trainingTask.title}
+          onFinish={() => {
+            void handleToggle(trainingTask.id);
+            setTrainingTask(null);
+          }}
+          onClose={() => setTrainingTask(null)}
+        />
+      )}
     </div>
   );
 };
