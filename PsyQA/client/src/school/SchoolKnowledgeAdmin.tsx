@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { formatProblem } from './schoolLabels';
 import {
   createKnowledgeItem,
   fetchKnowledgeItems,
@@ -176,7 +177,7 @@ export const SchoolKnowledgeAdmin: React.FC = () => {
               <div className="school-kb-tags">
                 {item.categoryLabels.map((l) => (
                   <span key={l} className="group-tag">
-                    {l}
+                    {formatProblem(l)}
                   </span>
                 ))}
               </div>

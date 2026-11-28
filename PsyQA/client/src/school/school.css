@@ -870,3 +870,140 @@ td.risk-low {
   border-radius: var(--psy-radius-sm);
   font-family: inherit;
 }
+
+/* ========== admin 两页精修补齐 ========== */
+/* school-btn-secondary / muted / small 此前只有类名没有样式，按钮裸奔 */
+.school-btn-secondary {
+  background: rgba(46, 90, 76, 0.08);
+  color: #2e5a4c;
+  border: 1px solid rgba(46, 90, 76, 0.22);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+
+.school-btn-secondary:hover {
+  background: rgba(46, 90, 76, 0.16);
+  border-color: rgba(46, 90, 76, 0.4);
+}
+
+.school-btn-muted {
+  background: transparent;
+  color: #6b7280;
+  border: 1px solid rgba(107, 114, 128, 0.25);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+
+.school-btn-muted:hover {
+  background: rgba(107, 114, 128, 0.08);
+}
+
+.school-btn-secondary.small,
+.school-btn-muted.small {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+/* 链接式按钮统一成植物色系 */
+.school-link-btn {
+  background: none;
+  border: none;
+  color: #2e5a4c;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(46, 90, 76, 0.4);
+}
+
+.school-link-btn:hover {
+  color: #1e3f34;
+  background: rgba(46, 90, 76, 0.07);
+  text-decoration-color: #1e3f34;
+}
+
+/* 角色胶囊 */
+.school-role-cap {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.school-role-cap.role-student {
+  background: rgba(126, 163, 140, 0.18);
+  color: #3d6651;
+}
+
+.school-role-cap.role-counselor {
+  background: rgba(212, 164, 76, 0.16);
+  color: #8a6420;
+}
+
+.school-role-cap.role-admin {
+  background: rgba(36, 71, 60, 0.12);
+  color: #24473c;
+  font-weight: 600;
+}
+
+/* 侧栏底部按钮防全局样式串色：提高特异性 */
+aside.school-nav .school-logout-btn,
+.school-nav .school-logout-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.school-nav .school-logout-btn:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* 知识库筛选/表单原生控件收编 */
+.school-knowledge-admin select,
+.school-admin-users select {
+  padding: 7px 12px;
+  border: 1px solid rgba(46, 90, 76, 0.2);
+  border-radius: 10px;
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+  color: #2c3e35;
+}
+
+.school-knowledge-admin select:focus,
+.school-admin-users select:focus {
+  outline: none;
+  border-color: #2e5a4c;
+  box-shadow: 0 0 0 2px rgba(46, 90, 76, 0.12);
+}
+
+/* 管理员徽章收编入深绿侧栏：取代奶油色全局徽章样式 */
+.school-nav .school-nav-admin-badge {
+  display: inline-block;
+  margin: 18px 20px 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  box-shadow: none;
+  align-self: flex-start;
+}

@@ -216,7 +216,9 @@ const SchoolAdminUsers: React.FC = () => {
                       <small>@{u.username}</small>
                     </span>
                   </td>
-                  <td>{ROLE_LABELS[u.role]}</td>
+                  <td>
+                    <span className={`school-role-cap role-${u.role}`}>{ROLE_LABELS[u.role]}</span>
+                  </td>
                   <td>{u.orgName || u.orgId || '—'}</td>
                   <td>
                     {u.className || '—'}
