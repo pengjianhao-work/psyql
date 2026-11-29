@@ -2,90 +2,129 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-page, #f4f7f5);
+  background: #f4f7f5;
 }
 
-.school-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.5rem;
-  background: linear-gradient(135deg, #2d6a4f 0%, #40916c 100%);
-  color: #fff;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-}
-
-.school-brand {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-.school-brand h1 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-.school-brand p {
-  margin: 0.2rem 0 0;
-  opacity: 0.9;
-  font-size: 0.85rem;
-}
-
-.school-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.school-user-badge {
-  background: rgba(255, 255, 255, 0.15);
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.9rem;
-}
-
-.school-body {
+.school-shell {
   display: flex;
   flex: 1;
   min-height: 0;
 }
 
+/* 全高深松绿侧栏（对齐设计目标稿） */
 .school-nav {
-  width: 200px;
-  padding: 1.25rem 0.75rem;
-  background: #fff;
-  border-right: 1px solid #e2e8e4;
+  width: 216px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  position: sticky;
+  top: 0;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  background: linear-gradient(175deg, #264e42 0%, #1d3f34 60%, #183329 100%);
+  color: rgba(255, 255, 255, 0.78);
+  padding: 1.25rem 0.85rem 1rem;
+  box-sizing: border-box;
 }
 
-.school-nav a {
-  padding: 0.65rem 1rem;
+.school-brand {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem 1.1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 1rem;
+}
+
+.school-brand-icon {
+  font-size: 1.4rem;
+}
+
+.school-brand h1 {
+  margin: 0;
+  font-size: 1.02rem;
+  color: #fff;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.school-brand p {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.school-nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.school-nav-links a {
+  padding: 0.62rem 0.9rem;
   border-radius: 8px;
-  color: #2d3748;
+  color: rgba(255, 255, 255, 0.72);
   text-decoration: none;
   font-weight: 500;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: background 0.15s ease;
 }
 
-.school-nav a.active,
-.school-nav a:hover {
-  background: #e8f5e9;
-  color: #1b4332;
+.school-nav-links a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.school-nav-links a.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.school-nav-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.school-user-badge {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.school-logout-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.school-logout-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .school-main {
   flex: 1;
-  padding: 1.5rem;
+  padding: 1.5rem 1.75rem;
   overflow: auto;
+  min-width: 0;
 }
 
 .school-card {
   background: #fff;
   border-radius: 12px;
   padding: 1.25rem;
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(30, 60, 50, 0.06);
+  box-shadow: 0 2px 10px rgba(30, 60, 50, 0.04);
   margin-bottom: 1rem;
 }
 
@@ -385,6 +424,110 @@
   color: #b91c1c;
 }
 
+/* 情绪气象（聚合视图，教师可见） */
+.school-weather-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.school-weather-head h3 {
+  margin: 0;
+}
+.school-weather-total {
+  margin: 0.5rem 0 1rem;
+  font-size: 0.9rem;
+}
+.school-weather-group {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+.school-weather-group.suppressed {
+  background: #f8faf9;
+}
+.school-weather-group-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.school-weather-group-body {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.school-weather-empty {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+.school-weather-moods {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex: 1;
+  min-width: 220px;
+}
+.school-weather-moods li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.85rem;
+}
+.school-weather-mood {
+  width: 3.5rem;
+  flex: 0 0 auto;
+}
+.school-weather-track {
+  flex: 1;
+  height: 8px;
+  background: #edf2ef;
+  border-radius: 999px;
+  overflow: hidden;
+  display: block;
+}
+.school-weather-fill {
+  display: block;
+  height: 100%;
+  background: #40916c;
+  border-radius: 999px;
+}
+.school-weather-count {
+  width: 2rem;
+  text-align: right;
+  color: #64748b;
+}
+.school-weather-trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.school-weather-trend-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.school-weather-trend-bar {
+  display: block;
+  width: 14px;
+  background: linear-gradient(180deg, #74c69d, #40916c);
+  border-radius: 3px 3px 0 0;
+}
+.school-weather-trend-day {
+  font-size: 0.65rem;
+  color: #64748b;
+}
+.school-weather-caption {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+}
+
 @media (max-width: 900px) {
   .school-body {
     flex-direction: column;
@@ -398,4 +541,494 @@
   .school-students-layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* 侧栏内告警计数与管理端标记 */
+.school-nav-badge {
+  margin-left: auto;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.school-nav-admin-badge {
+  margin-top: 0.4rem;
+  align-self: flex-start;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+}
+/* ===== 看板质感补齐（对齐设计稿） ===== */
+/* 学校端按钮紧凑化：save-care-btn 在学生端是通栏大按钮，这里改为轻量次级按钮 */
+.school-app .save-care-btn {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.85rem;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.school-app .save-care-btn.small {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.school-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.school-page-head-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 快捷入口胶囊化 */
+.school-quick-links {
+  display: flex;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.school-quick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  background: #fff;
+  border: 1px solid rgba(30, 60, 50, 0.12);
+  border-radius: 999px;
+  color: #264e42;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.school-quick-link:hover {
+  border-color: rgba(30, 60, 50, 0.3);
+  box-shadow: 0 2px 8px rgba(30, 60, 50, 0.08);
+}
+
+.school-quick-link .school-nav-badge {
+  margin-left: 0;
+}
+
+/* 排名行：序号/名称/计数分位对齐，消除粘连 */
+.school-rank-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.3rem;
+}
+
+.school-rank-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #1f2f2a;
+  min-width: 0;
+}
+
+.school-rank-index {
+  flex-shrink: 0;
+  width: 1.1rem;
+  font-size: 0.78rem;
+  color: #9aa8a0;
+  font-weight: 600;
+}
+
+.school-rank-meta {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: #7c877f;
+  white-space: nowrap;
+}
+
+.school-rank-track {
+  height: 5px;
+  background: rgba(30, 60, 50, 0.07);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.7rem;
+}
+
+.school-rank-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4a7d68, #6a9c86);
+  border-radius: 999px;
+}
+
+/* 统计卡 hint 与链接态 */
+.school-stat-hint {
+  display: block;
+  font-size: 0.78rem;
+  color: #7c877f;
+  margin-top: 0.2rem;
+}
+
+.school-stat-link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.school-stat-link:hover {
+  box-shadow: 0 4px 14px rgba(30, 60, 50, 0.1);
+}
+
+/* ========== 子页面精修：表格/胶囊/告警卡 ========== */
+/* 学生列表：列宽与换行治理 */
+.school-table-wide th,
+.school-table-wide td {
+  white-space: nowrap;
+  padding: 10px 12px;
+}
+
+.school-table-wide td:nth-child(4),
+.school-table-wide th:nth-child(4) {
+  min-width: 88px;
+}
+
+.school-table-wide td:nth-child(5),
+.school-table-wide th:nth-child(5) {
+  min-width: 96px;
+}
+
+.school-table-wide .school-cell-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 风险等级胶囊 */
+td.risk-high,
+td.risk-medium,
+td.risk-low {
+  font-weight: 600;
+}
+
+td.risk-high {
+  color: #b3402e;
+}
+
+td.risk-medium {
+  color: #b98030;
+}
+
+td.risk-low {
+  color: var(--psy-text-muted);
+  font-weight: 400;
+}
+
+/* 详情链接统一松绿 */
+.school-detail-link,
+.school-table a {
+  color: var(--psy-primary);
+  text-decoration: none;
+}
+
+.school-detail-link:hover,
+.school-table a:hover {
+  text-decoration: underline;
+  color: var(--psy-primary-dark);
+}
+
+/* 告警卡：头部呼吸感 + 表单网格 + 按钮胶囊统一 */
+.school-alert-card {
+  padding: 18px 20px;
+  border-radius: var(--psy-radius-lg);
+  box-shadow: 0 2px 12px rgba(23, 51, 42, 0.05);
+}
+
+.school-alert-student {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.school-alert-student strong {
+  font-size: 15px;
+}
+
+.school-alert-student .school-detail-link {
+  margin-left: 4px;
+  font-size: 12.5px;
+}
+
+.school-alert-actions {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: 10px 14px;
+  margin-top: 12px;
+  align-items: start;
+}
+
+.school-alert-actions label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--psy-text-muted);
+}
+
+.school-alert-actions input,
+.school-alert-actions textarea {
+  padding: 7px 10px;
+  border: 1px solid var(--psy-border-muted);
+  border-radius: var(--psy-radius-sm);
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+}
+
+.school-alert-actions input:focus,
+.school-alert-actions textarea:focus {
+  outline: none;
+  border-color: var(--psy-primary);
+  box-shadow: 0 0 0 2px rgba(46, 90, 76, 0.1);
+}
+
+.school-alert-btns {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.school-alert-btns button {
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--psy-border-muted);
+  background: #fff;
+  color: var(--psy-text);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.school-alert-btns button:hover {
+  border-color: var(--psy-primary);
+  color: var(--psy-primary-dark);
+}
+
+.school-alert-btns button:first-child {
+  background: var(--psy-primary);
+  border-color: var(--psy-primary);
+  color: #fff;
+}
+
+.school-alert-btns button:first-child:hover {
+  background: var(--psy-primary-dark);
+}
+
+/* 热力图共性标签：去斜体裸感，胶囊化 */
+.school-heatmap-cell em {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--psy-primary-dark);
+}
+
+/* 顶部筛选行控件统一 */
+.school-filter-row select,
+.school-card select,
+.school-page-head select {
+  padding: 7px 10px;
+  border: 1px solid var(--psy-border-muted);
+  border-radius: var(--psy-radius-sm);
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+  color: var(--psy-text);
+}
+
+.school-filter-row input[type='date'] {
+  padding: 6px 10px;
+  border: 1px solid var(--psy-border-muted);
+  border-radius: var(--psy-radius-sm);
+  font-family: inherit;
+}
+
+/* ========== admin 两页精修补齐 ========== */
+/* school-btn-secondary / muted / small 此前只有类名没有样式，按钮裸奔 */
+.school-btn-secondary {
+  background: rgba(46, 90, 76, 0.08);
+  color: #2e5a4c;
+  border: 1px solid rgba(46, 90, 76, 0.22);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+
+.school-btn-secondary:hover {
+  background: rgba(46, 90, 76, 0.16);
+  border-color: rgba(46, 90, 76, 0.4);
+}
+
+.school-btn-muted {
+  background: transparent;
+  color: #6b7280;
+  border: 1px solid rgba(107, 114, 128, 0.25);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+
+.school-btn-muted:hover {
+  background: rgba(107, 114, 128, 0.08);
+}
+
+.school-btn-secondary.small,
+.school-btn-muted.small {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+/* 链接式按钮统一成植物色系 */
+.school-link-btn {
+  background: none;
+  border: none;
+  color: #2e5a4c;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(46, 90, 76, 0.4);
+}
+
+.school-link-btn:hover {
+  color: #1e3f34;
+  background: rgba(46, 90, 76, 0.07);
+  text-decoration-color: #1e3f34;
+}
+
+/* 角色胶囊 */
+.school-role-cap {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.school-role-cap.role-student {
+  background: rgba(126, 163, 140, 0.18);
+  color: #3d6651;
+}
+
+.school-role-cap.role-counselor {
+  background: rgba(212, 164, 76, 0.16);
+  color: #8a6420;
+}
+
+.school-role-cap.role-admin {
+  background: rgba(36, 71, 60, 0.12);
+  color: #24473c;
+  font-weight: 600;
+}
+
+/* 侧栏底部按钮防全局样式串色：提高特异性 */
+aside.school-nav .school-logout-btn,
+.school-nav .school-logout-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.school-nav .school-logout-btn:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* 知识库筛选/表单原生控件收编 */
+.school-knowledge-admin select,
+.school-admin-users select {
+  padding: 7px 12px;
+  border: 1px solid rgba(46, 90, 76, 0.2);
+  border-radius: 10px;
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+  color: #2c3e35;
+}
+
+.school-knowledge-admin select:focus,
+.school-admin-users select:focus {
+  outline: none;
+  border-color: #2e5a4c;
+  box-shadow: 0 0 0 2px rgba(46, 90, 76, 0.12);
+}
+
+/* 管理员徽章收编入深绿侧栏：取代奶油色全局徽章样式 */
+.school-nav .school-nav-admin-badge {
+  display: inline-block;
+  margin: 18px 20px 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  box-shadow: none;
+  align-self: flex-start;
+}
+
+/* 台账空态引导 */
+.school-ledger-empty {
+  text-align: center;
+  padding: 44px 20px 40px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.75), rgba(244,242,233,0.6));
+  border: 1px dashed rgba(126, 163, 140, 0.4);
+  border-radius: 16px;
+  margin-top: 8px;
+}
+
+.school-ledger-empty-title {
+  margin: 10px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #24473c;
+}
+
+.school-ledger-empty-text {
+  margin: 0 auto;
+  max-width: 380px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #6b7d72;
 }

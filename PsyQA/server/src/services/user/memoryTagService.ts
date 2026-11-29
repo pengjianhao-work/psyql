@@ -1,6 +1,7 @@
 import { readJsonFileSync, writeJsonFileSync } from '../../utils/jsonFileStore';
 import { resolveDataFile } from '../../config/paths';
 import { ProblemCategory } from '../psych/emotionService';
+import { getMemoryOverride } from '../../db/memoryControlStore';
 
 export type MemoryTopicTag =
   | 'academic'
@@ -35,6 +36,12 @@ const TAG_KEYWORDS: Record<MemoryTopicTag, string[]> = {
   emotion: ['焦虑', '抑郁', '失眠', '崩溃', '压力', '低落', '情绪'],
   other: []
 };
+
+/** 危机/自伤相关内容判断：用于敏感分级，命中即默认全遮罩。 */
+export function hasCrisisKeyword(text: string): boolean {
+  const normalized = text.replace(/\s+/g, '');
+  return TAG_KEYWORDS.crisis.some((kw) => normalized.includes(kw));
+}
 
 function readAll(): MemoryMetaFile {
   return readJsonFileSync<MemoryMetaFile>(dataPath, { byUser: {} });
@@ -92,12 +99,14 @@ export function upsertMemoryMeta(
 export function listMemoryMeta(userId: string, filterTag?: MemoryTopicTag): MemoryMetaEntry[] {
   const data = readAll();
   const userMap = data.byUser[userId] || {};
-  let items = Object.values(userMap);
+  let items = Object.values(userMap).filter((item) => getMemoryOverride(userId, `dialog:${item.dialogTime}`)?.status !== 'deleted');
   if (filterTag) items = items.filter((m) => m.tags.includes(filterTag));
   return items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export function batchArchiveMemories(userId: string, dialogTimes: string[], archived = true): number {
+  dialogTimes = dialogTimes.filter((dialogTime) => getMemoryOverride(userId, `dialog:${dialogTime}`)?.status !== 'deleted');
+  if (!dialogTimes.length) return 0;
   const data = readAll();
   if (!data.byUser[userId]) return 0;
   let n = 0;
@@ -109,7 +118,7 @@ export function batchArchiveMemories(userId: string, dialogTimes: string[], arch
       n += 1;
     }
   }
-  writeAll(data);
+  if (n) writeAll(data);
   return n;
 }
 
@@ -120,6 +129,7 @@ export function getLockedMemoryBoost(userId: string, dialogTime: string): number
 }
 
 export function isMemoryArchived(userId: string, dialogTime: string): boolean {
+  if (getMemoryOverride(userId, `dialog:${dialogTime}`)?.status === 'deleted') return true;
   const data = readAll();
   return Boolean(data.byUser[userId]?.[dialogTime]?.archived);
 }

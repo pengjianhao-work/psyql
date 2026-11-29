@@ -10,7 +10,7 @@ interface MoodCheckinCardProps {
   userId: string;
 }
 
-const MOOD_OPTIONS = ['还不错', '一般', '有点累', '烦躁', '低落'];
+export const MOOD_OPTIONS = ['还不错', '一般', '有点累', '烦躁', '低落'];
 
 export const MoodCheckinCard: React.FC<MoodCheckinCardProps> = ({ userId }) => {
   const [mood, setMood] = useState<string | null>(null);
@@ -53,7 +53,6 @@ export const MoodCheckinCard: React.FC<MoodCheckinCardProps> = ({ userId }) => {
 
   return (
     <div className="session-feedback-panel mood-checkin-card">
-      <h4>情绪打卡</h4>
       <p className="session-feedback-hint">不用写长文，点一下就好</p>
 
       <div className="helpful-row">

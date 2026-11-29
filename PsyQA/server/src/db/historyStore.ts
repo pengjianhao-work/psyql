@@ -10,6 +10,7 @@ export interface DialogRow {
   report?: string;
   psych?: PsychSnapshot;
   portrait?: ConversationPortrait;
+  citations?: unknown[];
 }
 
 export interface UserData {
@@ -26,6 +27,7 @@ function parseDialog(row: {
   report: string | null;
   psych_json: string | null;
   portrait_json: string | null;
+  citations_json?: string | null;
 }): DialogRow {
   return {
     time: row.dialog_time,
@@ -34,15 +36,19 @@ function parseDialog(row: {
     summary: row.summary,
     report: row.report ?? undefined,
     psych: row.psych_json ? (JSON.parse(row.psych_json) as PsychSnapshot) : undefined,
-    portrait: row.portrait_json ? (JSON.parse(row.portrait_json) as ConversationPortrait) : undefined
+    portrait: row.portrait_json ? (JSON.parse(row.portrait_json) as ConversationPortrait) : undefined,
+    citations: row.citations_json ? (JSON.parse(row.citations_json) as unknown[]) : undefined
   };
 }
 
 export function getUserHistoryFromDb(user_id: string): UserData | null {
   const dialogs = getDb()
     .prepare(
-      `SELECT dialog_time, user_text, bot_text, summary, report, psych_json, portrait_json
-       FROM dialogs WHERE user_id = ? ORDER BY id ASC`
+      `SELECT d.dialog_time, d.user_text, d.bot_text, d.summary, d.report, d.psych_json, d.portrait_json,
+              c.citations_json
+       FROM dialogs d
+       LEFT JOIN answer_citations c ON c.user_id = d.user_id AND c.dialog_time = d.dialog_time
+       WHERE d.user_id = ? ORDER BY d.id ASC`
     )
     .all(user_id) as Array<{
     dialog_time: string;
@@ -52,6 +58,7 @@ export function getUserHistoryFromDb(user_id: string): UserData | null {
     report: string | null;
     psych_json: string | null;
     portrait_json: string | null;
+    citations_json: string | null;
   }>;
 
   if (!dialogs.length) {
@@ -125,8 +132,11 @@ export function getDialogsByConversation(userId: string, conversationId: string)
   ensureConversationSchema();
   const rows = getDb()
     .prepare(
-      `SELECT dialog_time, user_text, bot_text, summary, report, psych_json, portrait_json
-       FROM dialogs WHERE user_id = ? AND conversation_id = ? ORDER BY id ASC`
+      `SELECT d.dialog_time, d.user_text, d.bot_text, d.summary, d.report, d.psych_json, d.portrait_json,
+              c.citations_json
+       FROM dialogs d
+       LEFT JOIN answer_citations c ON c.user_id = d.user_id AND c.dialog_time = d.dialog_time
+       WHERE d.user_id = ? AND d.conversation_id = ? ORDER BY d.id ASC`
     )
     .all(userId, conversationId) as Array<{
     dialog_time: string;
@@ -136,8 +146,66 @@ export function getDialogsByConversation(userId: string, conversationId: string)
     report: string | null;
     psych_json: string | null;
     portrait_json: string | null;
+    citations_json: string | null;
   }>;
   return rows.map(parseDialog);
+}
+
+/** 回答级真实引用快照：写入/读取 answer_citations（按 user_id + dialog_time）。 */
+export function saveAnswerCitations(userId: string, dialogTime: string, citations: unknown[]): void {
+  getDb()
+    .prepare(
+      `INSERT INTO answer_citations(user_id, dialog_time, citations_json, created_at) VALUES(?, ?, ?, ?)
+       ON CONFLICT(user_id, dialog_time) DO UPDATE SET citations_json = excluded.citations_json`
+    )
+    .run(userId, dialogTime, JSON.stringify(citations), new Date().toISOString());
+}
+
+type CitationRecord = Record<string, unknown> & { kind?: string; status?: string };
+
+function rewriteCitations(userId: string, mutate: (c: CitationRecord) => CitationRecord): number {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT dialog_time, citations_json FROM answer_citations WHERE user_id = ?')
+    .all(userId) as Array<{ dialog_time: string; citations_json: string }>;
+  let changed = 0;
+  for (const row of rows) {
+    let list: CitationRecord[];
+    try { list = JSON.parse(row.citations_json) as CitationRecord[]; } catch { continue; }
+    const next = list.map(mutate);
+    if (JSON.stringify(next) !== row.citations_json) {
+      db.prepare('UPDATE answer_citations SET citations_json = ? WHERE user_id = ? AND dialog_time = ?')
+        .run(JSON.stringify(next), userId, row.dialog_time);
+      changed += 1;
+    }
+  }
+  return changed;
+}
+
+/** 记忆条目被删除/静音后，把引用过它的历史 citation 标记 removed（历史消息正文不重写）。 */
+export function markMemoryCitationRemoved(userId: string, itemId: string): number {
+  return rewriteCitations(userId, (c) =>
+    c.kind === 'memory' && c.itemId === itemId ? { ...c, status: 'removed' } : c);
+}
+
+/** Wiki 版本变更：新发版本→updated（保留旧版本号快照），下架→deprecated。 */
+export function markWikiCitations(pageId: string, status: 'updated' | 'deprecated'): number {
+  const db = getDb();
+  const rows = db.prepare('SELECT user_id, dialog_time, citations_json FROM answer_citations').all() as Array<{
+    user_id: string; dialog_time: string; citations_json: string;
+  }>;
+  let changed = 0;
+  for (const row of rows) {
+    let list: CitationRecord[];
+    try { list = JSON.parse(row.citations_json) as CitationRecord[]; } catch { continue; }
+    const next = list.map((c) => (c.kind === 'wiki' && c.pageId === pageId ? { ...c, status } : c));
+    if (JSON.stringify(next) !== row.citations_json) {
+      db.prepare('UPDATE answer_citations SET citations_json = ? WHERE user_id = ? AND dialog_time = ?')
+        .run(JSON.stringify(next), row.user_id, row.dialog_time);
+      changed += 1;
+    }
+  }
+  return changed;
 }
 
 export function updateDialogPsychInDb(

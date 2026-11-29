@@ -1,29 +1,29 @@
 /* 心理港湾 · 设计令牌与全局氛围 */
 :root {
-  --psy-primary: #6366f1;
-  --psy-primary-dark: #4f46e5;
-  --psy-secondary: #8b5cf6;
-  --psy-accent: #ec4899;
-  --psy-accent-soft: #f472b6;
+  --psy-primary: #2e5a4c;
+  --psy-primary-dark: #1f4438;
+  --psy-secondary: #6a9c86;
+  --psy-accent: #d98a6c;
+  --psy-accent-soft: #e5a88d;
   --psy-teal: #14b8a6;
-  --psy-bg-deep: #1e1b4b;
-  --psy-bg-mid: #312e81;
+  --psy-bg-deep: #17332a;
+  --psy-bg-mid: #234a3e;
   --psy-surface: rgba(255, 255, 255, 0.92);
   --psy-surface-solid: #ffffff;
   --psy-border: rgba(255, 255, 255, 0.45);
-  --psy-border-muted: rgba(99, 102, 241, 0.12);
+  --psy-border-muted: rgba(46, 90, 76, 0.12);
   --psy-text: #1e293b;
   --psy-text-muted: #64748b;
-  --psy-shadow-sm: 0 4px 24px rgba(30, 27, 75, 0.08);
-  --psy-shadow-md: 0 12px 40px rgba(30, 27, 75, 0.12);
-  --psy-shadow-lg: 0 24px 64px rgba(30, 27, 75, 0.18);
+  --psy-shadow-sm: 0 4px 24px rgba(23, 51, 42, 0.08);
+  --psy-shadow-md: 0 12px 40px rgba(23, 51, 42, 0.12);
+  --psy-shadow-lg: 0 24px 64px rgba(23, 51, 42, 0.18);
   --psy-radius-sm: 12px;
   --psy-radius-md: 16px;
   --psy-radius-lg: 22px;
   --psy-radius-xl: 28px;
-  --psy-gradient-main: linear-gradient(135deg, #6366f1 0%, #8b5cf6 45%, #a855f7 100%);
-  --psy-gradient-warm: linear-gradient(135deg, #f472b6 0%, #fb7185 100%);
-  --psy-gradient-bg: linear-gradient(145deg, #eef2ff 0%, #e0e7ff 35%, #fce7f3 100%);
+  --psy-gradient-main: linear-gradient(135deg, #2e5a4c 0%, #6a9c86 45%, #7fae97 100%);
+  --psy-gradient-warm: linear-gradient(135deg, #e5a88d 0%, #e5a88d 100%);
+  --psy-gradient-bg: linear-gradient(145deg, #faf8f5 0%, #e4ede7 35%, #f3ece1 100%);
   --psy-font: 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   --psy-header-h: 72px;
 }
@@ -58,7 +58,7 @@ body::after {
 body::before {
   width: 420px;
   height: 420px;
-  background: rgba(99, 102, 241, 0.35);
+  background: rgba(46, 90, 76, 0.35);
   top: -120px;
   right: -80px;
   animation: psy-float 18s ease-in-out infinite;
@@ -67,7 +67,7 @@ body::before {
 body::after {
   width: 360px;
   height: 360px;
-  background: rgba(236, 72, 153, 0.25);
+  background: rgba(217, 138, 108, 0.25);
   bottom: -100px;
   left: -60px;
   animation: psy-float 22s ease-in-out infinite reverse;
@@ -103,7 +103,7 @@ body::after {
 /* 全局滚动条 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
+  scrollbar-color: rgba(46, 90, 76, 0.45) transparent;
 }
 
 *::-webkit-scrollbar {

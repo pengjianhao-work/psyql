@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { formatProblem } from './schoolLabels';
 import { Link } from 'react-router-dom';
 import { fetchSchoolHeatmap, HeatmapCell, getErrorMessage } from '../api';
 
@@ -38,7 +39,7 @@ export const SchoolHeatmapPage: React.FC = () => {
             <span>{c.studentCount} 人 · {c.consultCount} 次咨询</span>
             <span>高危 {c.highRiskCount} · 待处理 {c.pendingAlerts}</span>
             <span>均压 {c.avgStress || '—'}</span>
-            {c.topIssue && <em>共性：{c.topIssue}</em>}
+            {c.topIssue && <em>共性：{formatProblem(c.topIssue)}</em>}
           </Link>
         ))}
       </div>

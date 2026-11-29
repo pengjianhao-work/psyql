@@ -1,5 +1,5 @@
 import React from 'react';
-import { QuestionResponse } from '../types';
+import { EMOTION_NAMES, QuestionResponse } from '../types';
 
 interface StudentStatusBarProps {
   consultCount: number;
@@ -41,7 +41,7 @@ export const StudentStatusBar: React.FC<StudentStatusBarProps> = ({
         </span>
         {emotion && (
           <span className="student-status-chip">
-            近期情绪 <strong>{emotion}</strong>
+            近期情绪 <strong>{EMOTION_NAMES[emotion as keyof typeof EMOTION_NAMES] ?? emotion}</strong>
           </span>
         )}
         {risk && (

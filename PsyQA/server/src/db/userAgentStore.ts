@@ -175,7 +175,9 @@ export function getFirstDialogTime(userId: string): string | null {
 
 export function countUserDialogVectors(userId: string): number {
   const row = getDb()
-    .prepare('SELECT COUNT(*) as c FROM user_dialog_vectors WHERE user_id = ?')
+    .prepare(`SELECT COUNT(*) as c FROM user_dialog_vectors v WHERE v.user_id = ?
+      AND NOT EXISTS (SELECT 1 FROM user_memory_items m WHERE m.user_id = v.user_id
+        AND m.item_id = 'dialog:' || v.dialog_time AND m.status = 'deleted')`)
     .get(userId) as { c: number } | undefined;
   return row?.c ?? 0;
 }
@@ -221,13 +223,14 @@ function monthLikePattern(ym: string): string {
 export function getDialogsForMonth(
   userId: string,
   month: string
-): Array<{ userText: string; botText: string; summary: string; psychJson: string | null }> {
+): Array<{ dialogTime: string; userText: string; botText: string; summary: string; psychJson: string | null }> {
   return getDb()
     .prepare(
-      `SELECT user_text as userText, bot_text as botText, summary, psych_json as psychJson
+      `SELECT dialog_time as dialogTime, user_text as userText, bot_text as botText, summary, psych_json as psychJson
        FROM dialogs WHERE user_id = ? AND dialog_time LIKE ? ORDER BY id ASC`
     )
     .all(userId, monthLikePattern(month)) as Array<{
+    dialogTime: string;
     userText: string;
     botText: string;
     summary: string;
@@ -238,15 +241,33 @@ export function getDialogsForMonth(
 export function getDialogsForYear(
   userId: string,
   year: string
-): Array<{ userText: string; botText: string; summary: string; psychJson: string | null }> {
+): Array<{ dialogTime: string; userText: string; botText: string; summary: string; psychJson: string | null }> {
   return getDb()
     .prepare(
-      `SELECT user_text as userText, bot_text as botText, summary, psych_json as psychJson
+      `SELECT dialog_time as dialogTime, user_text as userText, bot_text as botText, summary, psych_json as psychJson
        FROM dialogs WHERE user_id = ? AND dialog_time LIKE ? ORDER BY id ASC`
     )
     .all(userId, `${year}/%`) as Array<{
+    dialogTime: string;
     userText: string;
     botText: string;
+    summary: string;
+    psychJson: string | null;
+  }>;
+}
+
+export function getRecentDialogs(
+  userId: string,
+  limit: number
+): Array<{ dialogTime: string; userText: string; summary: string; psychJson: string | null }> {
+  return getDb()
+    .prepare(
+      `SELECT dialog_time as dialogTime, user_text as userText, summary, psych_json as psychJson
+       FROM dialogs WHERE user_id = ? ORDER BY id DESC LIMIT ?`
+    )
+    .all(userId, Math.max(1, Math.min(limit, 100))) as Array<{
+    dialogTime: string;
+    userText: string;
     summary: string;
     psychJson: string | null;
   }>;

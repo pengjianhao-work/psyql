@@ -8,7 +8,7 @@ import { readAllAccountsFromDb, writeAllAccountsToDb } from '../../db/accountSto
 
 const scryptAsync = promisify(crypto.scrypt);
 
-export type UserRole = 'student' | 'counselor' | 'admin';
+export type UserRole = 'student' | 'counselor' | 'admin' | 'teacher';
 
 export interface AccountRecord {
   id: string;
@@ -25,6 +25,8 @@ export interface AccountRecord {
   managedOrgIds?: string[];
   /** 辅导员管辖班级（与 className 匹配） */
   managedClassIds?: string[];
+  /** 租户归属；缺省视为 uibe（v0.3 单校首发） */
+  campusId?: string;
   allowSchoolTranscriptView?: boolean;
   createdAt: string;
 }
@@ -125,6 +127,10 @@ export function getPermissionsForRole(role: UserRole): Permission[] {
   if (role === 'counselor') {
     return ['school:read', 'school:write', 'school:dashboard', 'school:alerts:read', 'school:students:masked'];
   }
+  if (role === 'teacher') {
+    // 教师仅有聚合视图权限：看板、情绪气象与热力图，不接触个体数据
+    return ['school:read', 'school:dashboard', 'school:weather'];
+  }
   return ['student:self', 'consult:own', 'report:own', 'trend:own'];
 }
 
@@ -153,7 +159,10 @@ function normalizeAccount(record: AccountRecord): AccountRecord {
   return {
     ...record,
     role: record.role || 'student',
-    orgId: record.orgId || 'cs-demo'
+    orgId: record.orgId || 'cs-demo',
+    // 租户归一在身份边界显式完成（数据迁移性质）：历史账号无 campusId 即 uibe。
+    // 由此 session 里的 authUser.campusId 恒有值，下游写方法不再允许任何缺省。
+    campusId: record.campusId || 'uibe'
   };
 }
 

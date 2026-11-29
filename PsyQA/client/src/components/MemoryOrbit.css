@@ -1,0 +1,435 @@
+.memory-graph {
+  position: relative;
+  height: calc(100vh - 226px);
+  min-height: 540px;
+  max-height: 780px;
+  overflow: hidden;
+  border: 1px solid rgba(46, 90, 76, 0.12);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(235, 241, 237, 0.94) 0, rgba(250, 248, 245, 0) 38%),
+    radial-gradient(circle at 82% 18%, rgba(217, 138, 108, 0.12) 0, rgba(250, 248, 245, 0) 34%),
+    linear-gradient(145deg, #faf8f5 0%, #f4f1eb 55%, #eef3ef 100%);
+  box-shadow: 0 18px 55px rgba(46, 90, 76, 0.1);
+}
+
+.memory-orbit-scene,
+.memory-orbit-canvas,
+.memory-orbit-labels {
+  position: absolute;
+  inset: 0;
+}
+
+.memory-orbit-scene {
+  cursor: grab;
+}
+
+.memory-orbit-scene:active {
+  cursor: grabbing;
+}
+
+.memory-orbit-canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  outline: none;
+}
+
+.memory-orbit-labels {
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.memory-orbit-label {
+  pointer-events: auto;
+  display: grid;
+  gap: 3px;
+  width: 158px;
+  padding: 10px 12px;
+  border: 1px solid rgba(46, 90, 76, 0.13);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.84);
+  color: #24332e;
+  box-shadow: 0 5px 16px rgba(46, 90, 76, 0.07);
+  opacity: 0.88;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  user-select: none;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms ease, box-shadow 180ms ease, border-color 180ms ease, filter 180ms ease;
+}
+
+.memory-orbit-label strong {
+  display: block;
+  overflow: hidden;
+  color: #1e2e29;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-orbit-label small {
+  overflow: hidden;
+  color: #6d7e78;
+  font-size: 10px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-orbit-chip {
+  justify-self: start;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: #e3ece8;
+  color: #2e5a4c;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.memory-orbit-label--core {
+  width: 112px;
+  padding: 10px 14px;
+  border-color: rgba(255, 255, 255, 0.34);
+  background: linear-gradient(145deg, #2e5a4c, #24473c);
+  color: white;
+  opacity: 1;
+  text-align: center;
+  box-shadow: 0 14px 34px rgba(46, 90, 76, 0.22);
+}
+
+.memory-orbit-label--core strong {
+  color: white;
+  font-size: 13px;
+  text-align: center;
+}
+
+.memory-orbit-label--core small {
+  color: rgba(235, 245, 240, 0.86);
+  text-align: center;
+}
+
+.memory-orbit-label--core .memory-orbit-chip {
+  justify-self: center;
+  background: rgba(255, 255, 255, 0.14);
+  color: #dcebe4;
+}
+
+.memory-orbit-label--memory {
+  width: 134px;
+  padding: 8px 10px;
+  opacity: 0.84;
+}
+
+.memory-orbit-label--wiki {
+  width: 150px;
+  border-color: rgba(124, 166, 152, 0.36);
+  background: rgba(255, 255, 255, 0.82);
+  opacity: 0.78;
+}
+
+.memory-orbit-sensitive {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 2px 7px;
+  border: 1px solid rgba(142, 155, 174, 0.24);
+  border-radius: 999px;
+  background: rgba(244, 245, 243, 0.9);
+  color: #657282;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.memory-orbit-label--sensitive {
+  border-style: dashed;
+}
+
+.memory-orbit-label:hover,
+.memory-orbit-label:focus-visible,
+.memory-orbit-label.is-highlighted,
+.memory-orbit-label.is-search-hit {
+  z-index: 60 !important;
+  border-color: rgba(46, 90, 76, 0.32);
+  box-shadow: 0 12px 32px rgba(46, 90, 76, 0.17);
+  opacity: 1;
+  transform: translateY(-2px) scale(1.045);
+}
+
+.memory-orbit-label:focus-visible {
+  outline: 2px solid #2e5a4c;
+  outline-offset: 3px;
+}
+
+.memory-orbit-label.is-dimmed,
+.memory-orbit-label.is-search-dimmed {
+  opacity: 0.24;
+  filter: saturate(0.65);
+}
+
+.memory-orbit-label.is-search-hit {
+  border-color: rgba(217, 138, 108, 0.62);
+  box-shadow: 0 0 0 3px rgba(217, 138, 108, 0.14), 0 14px 32px rgba(46, 90, 76, 0.16);
+}
+
+.memory-orbit-hint {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(480px, calc(100% - 36px));
+  padding: 10px 14px;
+  border: 1px solid rgba(46, 90, 76, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #51635d;
+  box-shadow: 0 5px 18px rgba(46, 90, 76, 0.06);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.memory-orbit-hint span {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #4a9079;
+  box-shadow: 0 0 0 5px rgba(74, 144, 121, 0.12);
+  animation: memory-orbit-pulse 3.4s ease-in-out infinite;
+}
+
+@keyframes memory-orbit-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.82; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+
+.memory-orbit-tooltip {
+  position: fixed;
+  z-index: 130;
+  width: min(310px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid rgba(46, 90, 76, 0.16);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 34px rgba(46, 90, 76, 0.14);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+}
+
+.memory-orbit-tooltip strong,
+.memory-orbit-tooltip span {
+  display: block;
+}
+
+.memory-orbit-tooltip strong {
+  margin-bottom: 4px;
+  color: #2e5a4c;
+  font-size: 11px;
+}
+
+.memory-orbit-tooltip span {
+  color: #4f615b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.memory-orbit-controls {
+  position: absolute;
+  bottom: 226px;
+  left: 18px;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  max-width: 360px;
+}
+
+.memory-orbit-controls button {
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid rgba(46, 90, 76, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #2e5a4c;
+  box-shadow: 0 5px 16px rgba(46, 90, 76, 0.06);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.memory-orbit-controls button:hover,
+.memory-orbit-controls button[aria-pressed="true"] {
+  border-color: rgba(46, 90, 76, 0.28);
+  background: #e3ece8;
+}
+
+.memory-orbit-controls button:active {
+  transform: scale(0.97);
+}
+
+.memory-orbit-legend {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  z-index: 11;
+  width: 286px;
+  padding: 14px;
+  border: 1px solid rgba(46, 90, 76, 0.1);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 10px 30px rgba(46, 90, 76, 0.09);
+  backdrop-filter: blur(13px);
+  color: #4a5b55;
+  font-size: 12px;
+}
+
+.memory-orbit-legend div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.memory-orbit-legend strong {
+  color: #24332e;
+  font-size: 12px;
+}
+
+.memory-orbit-legend span,
+.memory-orbit-legend small {
+  color: #6d7e78;
+  font-size: 11px;
+}
+
+.memory-orbit-legend p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.memory-orbit-legend i {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.legend-core { background: #2e5a4c; box-shadow: 0 0 0 3px rgba(46, 90, 76, 0.12); }
+.legend-memory { background: #d98a6c; }
+.legend-wiki { border: 2px solid #7ca698; background: white; border-radius: 4px !important; }
+.legend-sensitive { border: 2px dashed #8e9bae; background: rgba(244, 245, 243, 0.9); }
+
+.memory-orbit-legend small {
+  display: block;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(46, 90, 76, 0.1);
+  line-height: 1.5;
+}
+
+.memory-orbit-count {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 11;
+  max-width: 310px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(10px);
+}
+
+.memory-graph-loading,
+.memory-graph-fallback {
+  display: grid;
+  min-height: 420px;
+  place-items: center;
+  padding: 42px 24px;
+  border: 1px solid rgba(46, 90, 76, 0.12);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #53665c;
+  text-align: center;
+}
+
+.memory-graph-loading span {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 12px;
+  border: 3px solid rgba(46, 90, 76, 0.14);
+  border-top-color: #2e5a4c;
+  border-radius: 50%;
+  animation: memory-orbit-spin 0.9s linear infinite;
+}
+
+@keyframes memory-orbit-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 760px) {
+  .memory-graph {
+    height: 560px;
+    min-height: 520px;
+    border-radius: 18px;
+  }
+
+  .memory-orbit-label {
+    width: 128px;
+    padding: 8px 9px;
+  }
+
+  .memory-orbit-label strong {
+    font-size: 11px;
+  }
+
+  .memory-orbit-hint {
+    right: 12px;
+    left: 12px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .memory-orbit-legend {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    padding: 10px 12px;
+  }
+
+  .memory-orbit-legend p:nth-of-type(2),
+  .memory-orbit-legend p:nth-of-type(3),
+  .memory-orbit-legend p:nth-of-type(4),
+  .memory-orbit-count {
+    display: none;
+  }
+
+  .memory-orbit-controls {
+    bottom: 96px;
+    left: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-orbit-label,
+  .memory-orbit-controls button,
+  .memory-orbit-hint span {
+    transition: none;
+    animation: none;
+  }
+}

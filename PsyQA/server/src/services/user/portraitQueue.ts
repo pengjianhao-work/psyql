@@ -6,6 +6,8 @@ import {
 } from '../common/historyManager';
 import { PsychStatModel } from '../psych/psychStatsService';
 import { ConversationPortrait } from '../common/historyManager';
+import { scheduleFactDistillation } from './factDistillService';
+import { canWriteDialogMemory, getMemoryControl } from '../../db/memoryControlStore';
 
 const inFlight = new Set<string>();
 
@@ -19,6 +21,14 @@ export function schedulePortraitGeneration(params: {
   tryLlm: boolean;
 }): void {
   const key = `${params.userId}:${params.dialogTime}`;
+  const revision = getMemoryControl(params.userId).revision;
+  if (!canWriteDialogMemory(params.userId, params.dialogTime, revision)) {
+    updateDialogPortrait(params.userId, params.dialogTime, {
+      ...buildPlaceholderPortrait(), summary: '本轮未写入自动画像',
+      emotionalPresentation: '记忆设置已更新，本轮仅保留聊天记录和安全报告。'
+    });
+    return;
+  }
   if (inFlight.has(key)) return;
   inFlight.add(key);
 
@@ -34,7 +44,15 @@ export function schedulePortraitGeneration(params: {
         statModel: params.statModel,
         tryLlm: params.tryLlm
       });
+      if (!canWriteDialogMemory(params.userId, params.dialogTime, revision)) {
+        updateDialogPortrait(params.userId, params.dialogTime, {
+          ...buildPlaceholderPortrait(), summary: '本轮未写入自动画像',
+          emotionalPresentation: '记忆设置已更新，已丢弃旧的自动整理结果。'
+        });
+        return;
+      }
       updateDialogPortrait(params.userId, params.dialogTime, portrait);
+      scheduleFactDistillation(params.userId);
     } catch (err) {
       console.warn('Async portrait generation failed:', err);
     } finally {
