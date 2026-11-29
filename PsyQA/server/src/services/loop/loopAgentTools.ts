@@ -153,7 +153,7 @@ function dispatch(userId: string, name: LoopToolName, input: Record<string, unkn
         throw new Error('记忆写入需用户明确确认（confirmed: true）');
       }
       const fact = String(input.fact ?? '').trim();
-      const saved = upsertUserFact(userId, { fact, category: 'context', confidence: 'high' });
+      const saved = upsertUserFact(userId, { fact, category: 'context', confidence: 'high' }, undefined, { status: 'active', author: 'user' });
       if (!saved) throw new Error('事实文本无效（4–120 字）');
       return { id: saved.id, fact: saved.fact };
     }

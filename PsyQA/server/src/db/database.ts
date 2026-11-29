@@ -497,7 +497,175 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_bottle_responses_responder ON bottle_responses(responder_id, created_at);
     `
   },
+  {
+    version: 9,
+    sql: `
+      CREATE TABLE IF NOT EXISTS user_memory_control (
+        user_id TEXT PRIMARY KEY,
+        paused INTEGER NOT NULL DEFAULT 0,
+        revision INTEGER NOT NULL DEFAULT 0,
+        content_revision INTEGER NOT NULL DEFAULT 0,
+        derived_revision INTEGER NOT NULL DEFAULT 0,
+        derived_context TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS user_memory_items (
+        user_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('edited', 'deleted')),
+        content TEXT,
+        original_digest TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        cleanup_pending INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, item_id)
+      );
+      CREATE TABLE IF NOT EXISTS user_memory_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        item_id TEXT,
+        action TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `
+  },  {
+    version: 10,
+    sql: `
+      CREATE TABLE IF NOT EXISTS user_memory_pauses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER,
+        after_dialog_id INTEGER NOT NULL,
+        through_dialog_id INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_memory_pauses_user ON user_memory_pauses(user_id);
+    `
+  },
+  {
+    version: 11,
+    sql: `
+      ALTER TABLE user_facts ADD COLUMN source_refs_json TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE user_facts ADD COLUMN valid_from TEXT;
+      ALTER TABLE user_facts ADD COLUMN valid_to TEXT;
+      ALTER TABLE user_facts ADD COLUMN superseded_by TEXT;
+      ALTER TABLE user_facts ADD COLUMN sensitivity TEXT NOT NULL DEFAULT 'normal';
+      ALTER TABLE user_facts ADD COLUMN author TEXT NOT NULL DEFAULT 'system';
+      ALTER TABLE user_facts ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+      UPDATE user_facts SET source_refs_json = source_dialog_times WHERE source_refs_json = '[]';
+      UPDATE user_facts SET valid_from = created_at WHERE valid_from IS NULL;
+      UPDATE user_facts SET status = 'muted' WHERE status = 'archived';
 
+      CREATE TABLE IF NOT EXISTS user_memory_events (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        time_precision TEXT NOT NULL DEFAULT 'unknown',
+        themes_json TEXT NOT NULL DEFAULT '[]',
+        people_json TEXT NOT NULL DEFAULT '[]',
+        source_refs_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'draft',
+        author TEXT NOT NULL DEFAULT 'system',
+        sensitivity TEXT NOT NULL DEFAULT 'normal',
+        included_in_answer INTEGER NOT NULL DEFAULT 1,
+        revision INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_memory_events_user ON user_memory_events(user_id, status);
+    `
+  },
+  {
+    version: 12,
+    sql: `
+      CREATE TABLE IF NOT EXISTS user_memory_theme_pages (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'theme',
+        status TEXT NOT NULL DEFAULT 'draft',
+        display_summary TEXT NOT NULL DEFAULT '',
+        event_refs_json TEXT NOT NULL DEFAULT '[]',
+        fact_refs_json TEXT NOT NULL DEFAULT '[]',
+        sensitivity TEXT NOT NULL DEFAULT 'normal',
+        revision INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_theme_pages_user ON user_memory_theme_pages(user_id, status);
+
+      CREATE TABLE IF NOT EXISTS user_memory_portraits (
+        user_id TEXT PRIMARY KEY,
+        version INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ready',
+        trigger_reason TEXT,
+        dirty_dimensions_json TEXT NOT NULL DEFAULT '[]',
+        dimensions_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      );
+    `
+  },
+  {
+    version: 13,
+    sql: `
+      CREATE TABLE IF NOT EXISTS wiki_page_versions (
+        id TEXT PRIMARY KEY,
+        page_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        sections_json TEXT NOT NULL DEFAULT '[]',
+        related_json TEXT NOT NULL DEFAULT '[]',
+        sources_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'draft',
+        reviewer_id TEXT,
+        reviewed_at TEXT,
+        published_at TEXT,
+        content_hash TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(page_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_wiki_versions_page ON wiki_page_versions(page_id, status);
+      INSERT OR IGNORE INTO wiki_page_versions
+        (id, page_id, version, title, category, summary, sections_json, related_json, sources_json, status, reviewer_id, published_at, content_hash, created_at)
+        SELECT 'legacy:' || id, id, 1, title, category, summary, sections_json, related_json, sources_json, 'published', 'legacy_import', updated_at, prompt_hash, updated_at
+        FROM wiki_documents WHERE status = 'published';
+
+      CREATE TABLE IF NOT EXISTS answer_citations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        dialog_time TEXT NOT NULL,
+        citations_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        UNIQUE(user_id, dialog_time)
+      );
+    `
+  },
+  {
+    version: 14,
+    sql: `
+      UPDATE user_facts SET category = 'recent' WHERE category = 'context';
+      ALTER TABLE wiki_page_versions ADD COLUMN publish_scope TEXT NOT NULL DEFAULT 'school';
+      ALTER TABLE wiki_page_versions ADD COLUMN expires_at TEXT;
+
+      CREATE TABLE IF NOT EXISTS wiki_feedback (
+        id TEXT PRIMARY KEY,
+        page_id TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        user_id TEXT NOT NULL,
+        helpful INTEGER NOT NULL,
+        comment TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_wiki_feedback_page ON wiki_feedback(page_id, status);
+    `
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = 1 + MIGRATIONS.length;

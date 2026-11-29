@@ -151,11 +151,9 @@
 @keyframes sand-room-in {
   from {
     opacity: 0;
-    filter: saturate(0.92);
   }
   to {
     opacity: 1;
-    filter: none;
   }
 }
 
@@ -419,7 +417,7 @@ body:has(.student-room)::after {
 
 .student-room .crisis-support-banner {
   position: relative;
-  z-index: 80;
+  z-index: 1;
   box-shadow: 0 10px 28px rgba(162, 112, 79, 0.18);
 }
 

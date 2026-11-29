@@ -22,6 +22,7 @@ import {
 } from '../psych/emotionService';
 import { blendMetricsWithSelfRating } from '../psych/psychStatsService';
 import { labelFramework } from '../psych/interventionService';
+import { getMemoryOverride, isMemorySourcePaused, listMemoryOverrides } from '../../db/memoryControlStore';
 
 export type { ConversationPortrait, PsychSnapshot } from '../../types/psychHistory';
 import type { ConversationPortrait, PsychSnapshot } from '../../types/psychHistory';
@@ -133,11 +134,23 @@ export function getUserPsychSnapshots(user_id: string): PsychSnapshot[] {
   return dialogs.filter((d) => d.psych).map((d) => d.psych!);
 }
 
+function memoryVisibleDialogs(userId: string, dialogs: Dialog[]): Dialog[] {
+  // 精确失效：只处理被删除/纠正/暂停的来源本身；其余对话的心理与画像数据不因无关变更而废弃。
+  return dialogs.flatMap((dialog) => {
+    const override = getMemoryOverride(userId, `dialog:${dialog.time}`);
+    if (override?.status === 'deleted') return [];
+    if (isMemorySourcePaused(userId, dialog.time)) return [];
+    if (override?.status === 'edited')
+      return [{ ...dialog, user: override.content!, bot: '', summary: '', psych: undefined, portrait: undefined }];
+    return [dialog];
+  });
+}
+
 export function getStructuredPsychTimeline(user_id: string, limit = 5): string {
   const dialogs = getUserData(user_id)?.dialogs;
   if (!dialogs?.length) return '暂无结构化心理状态记录。';
 
-  const recent = dialogs.filter((d) => d.psych).slice(-limit);
+  const recent = memoryVisibleDialogs(user_id, dialogs).filter((d) => d.psych).slice(-limit);
   if (recent.length === 0) return '暂无结构化心理状态记录。';
 
   let text = '近几次咨询心理状态（结构化）：\n';
@@ -218,7 +231,7 @@ export function getRecentDialogTranscript(userId: string, limit = 2, conversatio
     ? getDialogsByConversation(userId, conversationId)
     : getUserData(userId)?.dialogs;
   if (!dialogs?.length) return '';
-  const recent = dialogs.slice(-limit);
+  const recent = memoryVisibleDialogs(userId, dialogs).slice(-limit);
   const startIndex = dialogs.length - recent.length;
   return recent
     .map((dialog, index) => {
@@ -235,7 +248,8 @@ export function buildWorkingMemory(userId: string, conversationId?: string): str
     ? getDialogsByConversation(userId, conversationId)
     : getUserData(userId)?.dialogs;
   if (!dialogs?.length) return '';
-  const recent = dialogs.slice(-4);
+  const recent = memoryVisibleDialogs(userId, dialogs).slice(-4);
+  if (!recent.length) return '';
   const last = recent[recent.length - 1];
   const trend = recent
     .filter((dialog) => dialog.psych)
@@ -255,9 +269,16 @@ export function buildWorkingMemory(userId: string, conversationId?: string): str
 export function getUserSummaries(user_id: string): string {
   const user = getUserData(user_id);
   if (!user) return '无历史对话。';
+  // 精确失效：只剔除被删除/纠正/暂停对话的摘要，其余历史摘要不因无关记忆变更而清空。
+  const mutated = new Set(
+    listMemoryOverrides(user_id)
+      .filter((item) => item.itemId.startsWith('dialog:'))
+      .map((item) => item.itemId.slice(7))
+  );
+  const summaries = user.summaries.filter((s) => !mutated.has(s.time) && !isMemorySourcePaused(user_id, s.time));
 
   let text = '用户历史心理状态变化：\n';
-  user.summaries.forEach((s, i) => {
+  summaries.forEach((s, i) => {
     text += `${i + 1}. ${s.time}：${s.summary}\n`;
   });
   return text;

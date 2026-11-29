@@ -20,7 +20,7 @@ export interface UserDataExport {
     category: string;
     confidence: string;
     occurrences: number;
-    status: 'active' | 'archived';
+    status: string;
     createdAt: string;
     updatedAt: string;
   }>;
@@ -82,7 +82,7 @@ export function exportToMarkdown(data: UserDataExport): string {
       const categoryLabel = FACT_CATEGORY_LABEL[f.category as keyof typeof FACT_CATEGORY_LABEL] ?? f.category;
       const confidenceLabel = CONFIDENCE_LABEL[f.confidence as keyof typeof CONFIDENCE_LABEL] ?? f.confidence;
       lines.push(
-        `- [${categoryLabel}] ${f.fact}（${confidenceLabel}，印证 ${f.occurrences} 次${f.status === 'archived' ? '，已归档' : ''}）`
+        `- [${categoryLabel}] ${f.fact}（${confidenceLabel}，印证 ${f.occurrences} 次${f.status !== 'active' ? '，已归档' : ''}）`
       );
     }
     lines.push('');

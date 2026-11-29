@@ -18,6 +18,7 @@ import {
   upsertUserQdrantDialog,
   deleteUserQdrantMemory,
   deleteUserQdrantVectors,
+  deleteUserQdrantDialog,
   getUserQdrantCollectionName
 } from '../knowledge/qdrantVectorService';
 import {
@@ -34,6 +35,8 @@ import { createHash } from 'crypto';
 import { embedText } from '../knowledge/embeddingService';
 import { embedMultiLocal } from '../knowledge/localBgeClient';
 import { cacheGetOrSet } from '../../utils/memoryCache';
+import { canWriteDialogMemory, getMemoryControl, getMemoryOverride, invalidateDerivedMemory } from '../../db/memoryControlStore';
+import { ensureDerivedMemory, filterCurrentMemoryHits, searchCorrectedMemories, mutateMemoryItem, quarantineInFlightMemory, governedAgentProfile } from './memoryGovernanceService';
 import { getLockedMemoryBoost, isMemoryArchived } from './memoryTagService';
 import { formatUserFactsForPrompt } from './userFactService';
 import { formatPersonaForPrompt } from './personaService';
@@ -123,8 +126,10 @@ export async function searchBlendedUserMemory(
   query: string,
   totalK = 5
 ): Promise<SearchResult[]> {
-  const cacheKey = `mem:${userId}:${totalK}:${query.slice(0, 200)}`;
-  return cacheGetOrSet(cacheKey, 120_000, () => searchBlendedUserMemoryUncached(userId, query, totalK));
+  const revision = getMemoryControl(userId).revision;
+  const cacheKey = `mem:${userId}:${revision}:${totalK}:${query.slice(0, 200)}`;
+  const hits = await cacheGetOrSet(cacheKey, 120_000, () => searchBlendedUserMemoryUncached(userId, query, totalK));
+  return revision === getMemoryControl(userId).revision ? filterCurrentMemoryHits(userId, hits) : [];
 }
 
 async function searchPublicKnowledge(query: string, topK: number): Promise<SearchResult[]> {
@@ -150,7 +155,7 @@ async function searchBlendedUserMemoryUncached(
     searchPublicKnowledge(query, pubK)
   ]);
 
-  const userHits = userHitsRaw.filter(
+  const userHits = [...filterCurrentMemoryHits(userId, userHitsRaw), ...searchCorrectedMemories(userId, query)].filter(
     (h) => !h.dialogTime || !isMemoryArchived(userId, h.dialogTime)
   );
 
@@ -189,12 +194,12 @@ export async function searchPersonalMemories(
   query: string,
   limit = 4
 ): Promise<SearchResult[]> {
-  if (!isQdrantEnabled() || !userId || userId === 'default_user' || limit <= 0 || !query.trim()) {
-    return [];
-  }
-  const cacheKey = `pmem:${userId}:${limit}:${query.slice(0, 200)}`;
-  return cacheGetOrSet(cacheKey, 30_000, async () => {
-    const raw = await searchUserQdrant(userId, query, Math.max(limit, 6));
+  if (!userId || userId === 'default_user' || limit <= 0 || !query.trim()) return [];
+  const revision = getMemoryControl(userId).revision;
+  const cacheKey = `pmem:${userId}:${revision}:${limit}:${query.slice(0, 200)}`;
+  const hits = await cacheGetOrSet(cacheKey, 30_000, async () => {
+    const vectorHits = isQdrantEnabled() ? await searchUserQdrant(userId, query, Math.max(limit, 6)) : [];
+    const raw = [...filterCurrentMemoryHits(userId, vectorHits), ...searchCorrectedMemories(userId, query)];
     return raw
       .filter((hit) => !hit.dialogTime || !isMemoryArchived(userId, hit.dialogTime))
       .map((hit) => {
@@ -206,6 +211,7 @@ export async function searchPersonalMemories(
       .sort((a, b) => b.similarity - a.similarity)
       .slice(0, limit);
   });
+  return revision === getMemoryControl(userId).revision ? filterCurrentMemoryHits(userId, hits) : [];
 }
 
 function memoryUserLine(hit: SearchResult): string {
@@ -236,16 +242,17 @@ export function personalMemoryMatchesQuestion(
 }
 
 /** 给回答模型的个人记忆。与最近两轮原话重复的条目会去掉。新话题再丢掉和这轮无关的旧事。 */
-export function formatPersonalMemories(
+/** 实际注入 prompt 的个人记忆命中集；引用快照必须用它，而不是全部检索结果。 */
+export function pickPersonalMemories(
   hits: SearchResult[],
   recentDialogs = '',
   options?: { question?: string; continuePrevious?: boolean }
-): string {
+): SearchResult[] {
   const recentSnips = [...recentDialogs.matchAll(/用户：([^\n]{8,40})/g)].map((match) => match[1].trim());
   const question = options?.question?.trim() || '';
   const continuePrevious = options?.continuePrevious === true;
   const questionTopic = topicOfText(question);
-  const picked = hits
+  return hits
     .filter((hit) => hit.source !== 'public')
     .filter((hit) => {
       const line = memoryUserLine(hit);
@@ -260,6 +267,14 @@ export function formatPersonalMemories(
       );
     })
     .slice(0, continuePrevious ? 4 : 3);
+}
+
+export function formatPersonalMemories(
+  hits: SearchResult[],
+  recentDialogs = '',
+  options?: { question?: string; continuePrevious?: boolean }
+): string {
+  const picked = pickPersonalMemories(hits, recentDialogs, options);
   if (!picked.length) return '';
 
   const groups = new Map<string, SearchResult[]>();
@@ -308,7 +323,7 @@ const TONE_CUES: Array<{ pattern: RegExp; tone: string }> = [
 
 /** 同一种语气反馈累计满 3 次才改档案。一次情绪不好不改。 */
 export function notePreferenceSignal(userId: string, tone: string): void {
-  if (!userId || userId === 'default_user' || !tone) return;
+  if (!userId || userId === 'default_user' || !tone || getMemoryControl(userId).paused) return;
   const profile = ensureUserAgentProfile(userId);
   const current = profile.interventionJson ?? {
     effectiveApproaches: [],
@@ -334,7 +349,7 @@ export function noteWrittenFeedback(userId: string, comment?: string): void {
 }
 
 export function rememberSpokenPreference(userId: string, text: string): void {
-  if (!userId || userId === 'default_user' || !text.trim()) return;
+  if (!userId || userId === 'default_user' || !text.trim() || getMemoryControl(userId).paused) return;
   for (const cue of TONE_CUES) {
     if (cue.pattern.test(text)) {
       notePreferenceSignal(userId, cue.tone);
@@ -367,6 +382,7 @@ export function rememberTurnExperience(input: {
   userText?: string;
 }): void {
   const { userId, dialogTime, problem, emotion, framework, userText } = input;
+  if (!canWriteDialogMemory(userId, dialogTime)) return;
   if (userText) rememberSpokenPreference(userId, userText);
   if (!userId || userId === 'default_user' || !dialogTime || !framework) return;
   const profile = ensureUserAgentProfile(userId);
@@ -386,6 +402,7 @@ export function rememberTurnExperience(input: {
 /** 长期结构化记忆：沟通习惯、反复议题、以往用过的方法。 */
 export function formatDurableMemory(userId: string): string {
   if (!userId || userId === 'default_user') return '';
+  if (getMemoryControl(userId).contentRevision > 0) return '';
   const profile = getUserAgentProfile(userId);
   const iv = profile?.interventionJson;
   const lines: string[] = [];
@@ -425,7 +442,10 @@ export function formatDurableMemory(userId: string): string {
 export function buildAgentPromptContext(userId: string): string {
   if (!userId || userId === 'default_user') return '';
 
-  const profile = ensureUserAgentProfile(userId);
+  const profile = governedAgentProfile(ensureUserAgentProfile(userId));
+  if (getMemoryControl(userId).contentRevision > 0) {
+    return [ensureDerivedMemory(userId), formatPersonaForPrompt(profile.basicJson?.persona)].filter(Boolean).join('\n');
+  }
   const phase = resolveAgentPhase(userId);
   const weights = getRagBlendWeights(userId);
   const parts: string[] = [`【专属用户档案 · ${PHASE_WEIGHTS[phase].label}】`];
@@ -484,9 +504,12 @@ export async function indexUserDialogMemory(input: {
   userText: string;
   botText: string;
   psych?: PsychSnapshot;
+  memoryRevision?: number;
 }): Promise<boolean> {
   const { userId, dialogTime, userText, botText, psych } = input;
   if (!userId || userId === 'default_user') return false;
+  const revision = input.memoryRevision ?? getMemoryControl(userId).revision;
+  if (!canWriteDialogMemory(userId, dialogTime, revision)) return false;
 
   const first = getFirstDialogTime(userId);
   if (!first) {
@@ -513,10 +536,15 @@ export async function indexUserDialogMemory(input: {
   let stored = false;
   for (let index = 0; index < pieces.length; index += 1) {
     const piece = pieces[index];
-    const content = pieces.length > 1 ? `用户：${piece}` : `用户：${userText}\n助理：${botText}`;
+    const content = pieces.length > 1 || getMemoryControl(userId).contentRevision > 0
+      ? `用户：${piece}` : `用户：${userText}\n助理：${botText}`;
     const localDense = await embedMultiLocal(content, 8);
     const embedding = localDense?.dense?.length ? localDense.dense : await embedText(content);
     if (!embedding) continue;
+    if (!canWriteDialogMemory(userId, dialogTime, revision)) {
+      if (stored) await quarantineInFlightMemory(userId, dialogTime);
+      return false;
+    }
     const episodeTitle = piece.replace(/\s+/g, ' ').trim().slice(0, 24);
     const episodeId = createHash('sha1').update(episodeTitle).digest('hex').slice(0, 16);
     const episodeTopic = topicFromVector(embedding) || topicOfText(piece) || '';
@@ -536,10 +564,15 @@ export async function indexUserDialogMemory(input: {
         episodeTopic
       }
     });
+    if (!canWriteDialogMemory(userId, dialogTime, revision)) {
+      await quarantineInFlightMemory(userId, dialogTime);
+      return false;
+    }
     stored = stored || ok;
   }
 
   if (stored) {
+    invalidateDerivedMemory(userId);
     recordDialogVectorMeta({
       userId,
       dialogTime,
@@ -582,11 +615,11 @@ export function setDialogIndexPaused(paused: boolean): void {
 
 /** 先记下对话，等回答结束并空闲几秒后再写入 Qdrant。 */
 export function scheduleUserDialogIndex(input: Parameters<typeof indexUserDialogMemory>[0]): void {
-  if (!input.userId || input.userId === 'default_user') return;
+  if (!input.userId || input.userId === 'default_user' || !canWriteDialogMemory(input.userId, input.dialogTime)) return;
   const key = `${input.userId}:${input.dialogTime}`;
   if (pendingDialogKeys.has(key)) return;
   pendingDialogKeys.add(key);
-  pendingDialogs.push(input);
+  pendingDialogs.push({ ...input, memoryRevision: getMemoryControl(input.userId).revision });
   armDialogIndex();
 }
 
@@ -631,14 +664,17 @@ export function listUserDialogMemories(userId: string) {
   const { listMemoryMeta } = require('./memoryTagService') as typeof import('./memoryTagService');
   const rows = listUserDialogVectorMeta(userId);
   const metaMap = new Map(listMemoryMeta(userId).map((m) => [m.dialogTime, m]));
-  return rows.map((r) => {
+  return rows.flatMap((r) => {
+    const override = getMemoryOverride(userId, `dialog:${r.dialogTime}`);
+    if (override?.status === 'deleted') return [];
     const meta = metaMap.get(r.dialogTime);
-    return {
+    return [{
       ...r,
+      contentPreview: override?.content ?? r.contentPreview,
       tags: meta?.tags || [],
       locked: meta?.locked || false,
       archived: meta?.archived || false
-    };
+    }];
   });
 }
 
@@ -646,21 +682,13 @@ export async function deleteUserDialogMemory(
   userId: string,
   dialogTime: string
 ): Promise<{ deleted: boolean; chromaDeleted: boolean }> {
-  const { listUserDialogVectorMeta, deleteUserDialogVectorMeta } =
-    await import('../../db/userAgentStore');
-  const rows = listUserDialogVectorMeta(userId);
-  const row = rows.find((r) => r.dialogTime === dialogTime);
-  let chromaDeleted = false;
-  if (row?.chromaId) {
-    chromaDeleted = await deleteUserQdrantVectors(userId, [row.chromaId]);
-  }
-  const deleted = deleteUserDialogVectorMeta(userId, dialogTime);
-  return { deleted, chromaDeleted };
+  const result = await mutateMemoryItem(userId, `dialog:${dialogTime}`, null, getMemoryControl(userId).revision);
+  return { deleted: result.status === 'deleted', chromaDeleted: !result.cleanupPending };
 }
 
 /** 导出专属 Agent 配置包（JSON，不含向量本体） */
 export function buildAgentExportBundle(userId: string) {
-  const profile = ensureUserAgentProfile(userId);
+  const profile = governedAgentProfile(ensureUserAgentProfile(userId));
   const weights = getRagBlendWeights(userId);
   return {
     exportedAt: new Date().toISOString(),

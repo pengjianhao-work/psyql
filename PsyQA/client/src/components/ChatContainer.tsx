@@ -38,7 +38,7 @@ interface ChatContainerProps {
   onSelectSession?: (id: string) => void;
   hideCompanions?: boolean;
   onOpenVideoCenter?: () => void;
-  onOpenWiki?: (slug: string, title: string) => void;
+  onOpenWiki?: (slug: string, title: string, version?: number) => void;
   counselMode?: CounselMode;
   onCounselModeChange?: (mode: CounselMode) => void;
   /** 用户自定义形象卡：有内容时替换默认头像与「心理港湾」标题 */

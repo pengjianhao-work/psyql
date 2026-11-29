@@ -90,7 +90,27 @@ export interface Message {
   retryQuestion?: string;
   /** 本轮回答引用的 Wiki 主题页（延伸阅读） */
   wikiSource?: WikiSourceRef | null;
+  /** 本次回答实际注入的记忆/Wiki 引用快照；无快照的历史消息不渲染来源 */
+  citations?: Citation[];
 }
+
+export type Citation =
+  | {
+      kind: 'memory';
+      layer: 'L1' | 'L2' | 'L3' | 'event';
+      itemId: string;
+      label: string;
+      status: 'fresh' | 'removed';
+    }
+  | {
+      kind: 'wiki';
+      pageId: string;
+      version: number;
+      sectionId: string;
+      trustTier: 'professional' | 'institutional' | 'editorial' | 'peer_material';
+      label: string;
+      status: 'fresh' | 'updated' | 'deprecated';
+    };
 
 export interface WikiSourceRef {
   slug: string;
@@ -103,6 +123,16 @@ export interface WikiSection {
   body: string;
 }
 
+export type WikiTrustTier = 'professional' | 'institutional' | 'editorial' | 'peer_material';
+
+export interface WikiSourceEntry {
+  sourceId: string;
+  kind: WikiTrustTier;
+  title: string;
+  url?: string;
+  quote?: string;
+}
+
 export interface WikiPageDetail {
   slug: string;
   title: string;
@@ -110,8 +140,19 @@ export interface WikiPageDetail {
   summary: string;
   sections: WikiSection[];
   relatedQuestions: string[];
-  sourceRefs: Array<{ docId: string; question: string; answer: string }>;
+  /** 兼容旧来源（docId/question/answer）与新来源（sourceId/kind/title/quote） */
+  sourceRefs: Array<{ docId: string; question: string; answer: string } | (Partial<WikiSourceEntry> & { sourceId: string; title: string })>;
   updatedAt: string;
+  version?: number;
+  latestVersion?: number;
+  status?: 'draft' | 'in_review' | 'published' | 'deprecated';
+  reviewerId?: string;
+  reviewedAt?: string;
+  publishedAt?: string;
+  isOutdated?: boolean;
+  isDeprecated?: boolean;
+  helpSection?: { sectionId?: string; heading: string; body: string };
+  sources?: WikiSourceEntry[];
 }
 
 export interface ReActStep {
@@ -356,6 +397,8 @@ export interface QuestionResponse {
   reportPending?: boolean;
   /** 本轮回答引用的 Wiki 主题页 */
   wikiSource?: WikiSourceRef | null;
+  /** 本次回答实际注入的记忆/Wiki 引用快照 */
+  citations?: Citation[];
 }
 
 /** 私密日记条目（与服务端 journalService 的 JournalEntry 一致） */
@@ -447,6 +490,7 @@ export interface UserProgress {
     risk?: string;
     problem?: string;
     portrait?: Pick<ConversationPortrait, 'summary' | 'emotionalPresentation' | 'recommendedFocus' | 'llmUsed'>;
+    citations?: Citation[];
   }>;
 }
 

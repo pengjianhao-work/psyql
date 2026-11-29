@@ -48,6 +48,7 @@ import {
 import { StudentStatusBar } from '../components/StudentStatusBar';
 import { GuestModeBanner } from '../components/GuestModeBanner';
 import { CrisisSupportBanner } from '../components/CrisisSupportBanner';
+import { MemoryKnowledgeCenter } from '../components/MemoryKnowledgeCenter';
 import { SafetyClarifyModal } from '../components/SafetyClarifyModal';
 import { SymptomScreeningPanel } from '../components/SymptomScreeningPanel';
 import { suggestScreening } from './symptomScreening';
@@ -153,7 +154,7 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
   const [insightsRefreshing, setInsightsRefreshing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [counselMode, setCounselMode] = useState<CounselMode>('companion');
-  const [wikiReader, setWikiReader] = useState<{ slug: string; title: string } | null>(null);
+  const [wikiReader, setWikiReader] = useState<{ slug: string; title: string; version?: number } | null>(null);
   const [trendCareOpen, setTrendCareOpen] = useState(false);
   const [trendCareReason, setTrendCareReason] = useState('');
   const sendLockRef = useRef(false);
@@ -559,6 +560,7 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
                   content: response!.answer,
                   knowledgeSources: response!.knowledgeSources,
                   wikiSource: response!.wikiSource ?? null,
+                  citations: response!.citations,
                   similarQuestions: response!.similarQuestions,
                   emotion: response!.emotion,
                   risk: response!.risk,
@@ -586,6 +588,7 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
                   content: response!.answer,
                   knowledgeSources: response!.knowledgeSources,
                   wikiSource: response!.wikiSource ?? null,
+                  citations: response!.citations,
                   similarQuestions: response!.similarQuestions,
                   emotion: response!.emotion,
                   risk: response!.risk,
@@ -805,6 +808,22 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
   const handleSimilarQuestionClick = (question: string) => {
     handleSend(question, '');
   };
+
+  // 「去问 AI」：Wiki 阅读器/记忆中心发起，关闭阅读器并把主题带入对话
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const title = (event as CustomEvent).detail?.title;
+      if (typeof title !== 'string' || !title.trim()) return;
+      setWikiReader(null);
+      if (sendLockRef.current) {
+        pushToast('正在回复上一条消息，请稍候', 'info');
+        return;
+      }
+      void handleSend(`想了解关于「${title.trim()}」的心理自助方法`, '');
+    };
+    window.addEventListener('psyqa:ask-wiki-topic', handler);
+    return () => window.removeEventListener('psyqa:ask-wiki-topic', handler);
+  }, [handleSend, pushToast]);
 
   const handleUserChange = (userId: string) => {
     setCurrentUserId(userId);
@@ -1168,6 +1187,7 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
           {isAccountStudent && sessionUser && onSessionUserUpdate && (
             <StudentProfileCard user={sessionUser} onUserUpdate={handleSessionUserUpdate} />
           )}
+          {currentUserId && <MemoryKnowledgeCenter key={`memory-center-${currentUserId}`} userId={currentUserId} />}
           <Sidebar
             categories={categories}
             activeCategory={activeCategory}
@@ -1307,7 +1327,7 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
               quickPrompts={filteredQuickPrompts}
               counselMode={counselMode}
               onCounselModeChange={setCounselMode}
-              onOpenWiki={(slug, title) => setWikiReader({ slug, title })}
+              onOpenWiki={(slug, title, version) => setWikiReader({ slug, title, version })}
               hideCompanions={Boolean(crisisLevel)}
               onOpenVideoCenter={() => setVideoDrawerOpen(true)}
               persona={agentPersona}

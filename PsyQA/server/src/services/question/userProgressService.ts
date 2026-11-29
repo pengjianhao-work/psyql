@@ -42,6 +42,7 @@ export interface UserProgress {
       recommendedFocus: string;
       llmUsed: boolean;
     };
+    citations?: import('../../types/memoryCenter').Citation[];
   }>;
   latestAssessment?: LatestAssessmentPayload;
 }
@@ -137,6 +138,7 @@ export function getUserProgressData(userId: string): UserProgress {
       userSelfRating: d.psych?.userSelfRating,
       selfRatedStress: d.psych?.selfRatedStress,
       selfRatedAnxiety: d.psych?.selfRatedAnxiety,
+      citations: d.citations as import('../../types/memoryCenter').Citation[] | undefined,
       portrait: d.portrait
         ? {
             summary: d.portrait.summary,

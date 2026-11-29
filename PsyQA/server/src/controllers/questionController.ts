@@ -24,11 +24,13 @@ import { env } from '../config/env';
 import { getInsightsStatusForUser } from '../services/user/insightsStatus';
 import { CounselMode, COUNSEL_MODES } from '../services/question/answerOrchestrator';
 import { getWikiPage } from '../services/wiki/wikiStore';
+import { getLatestPublishedVersion, getWikiVersion, submitWikiFeedback } from '../services/wiki/wikiVersionService';
 import { WikiSection } from '../services/wiki/wikiTypes';
 import {
   recommendVideos,
   shouldRecommendVideos
 } from '../services/video/videoRecommendationService';
+import { CRISIS_HOTLINE } from '../services/psych/emotionService';
 
 let questions: Question[] = [];
 let questionsLoadPromise: Promise<void> | null = null;
@@ -217,6 +219,7 @@ async function buildAskResponsePayload(
     conversationId: result.conversationId,
     portrait: result.portrait,
     wikiSource: result.wikiSource ?? null,
+    citations: result.citations ?? [],
     portraitPending: result.portrait?.summary?.includes('生成中') ?? false,
     reportPending: result.report?.includes('详细心理评估报告生成中') ?? false,
     videos
@@ -421,9 +424,62 @@ export const getUserProgressText = (req: AuthRequest, res: Response) => {
   res.json({ progress: progressText });
 };
 
+const WIKI_HELP_SECTION = {
+  sectionId: 'help',
+  heading: '什么时候该求助',
+  body: `如果情绪困扰持续两周以上、明显影响学习和生活，或出现伤害自己的念头，请尽快联系学校心理中心或身边可信任的人，也可以拨打${CRISIS_HOTLINE}。寻求帮助是照顾自己，不是软弱。`
+};
+
+function wikiVersionPayload(v: NonNullable<ReturnType<typeof getWikiVersion>>, latestVersion: number) {
+  return {
+    slug: v.pageId,
+    title: v.title,
+    category: v.category,
+    summary: v.summary,
+    sections: v.sections,
+    relatedQuestions: v.relatedQuestions,
+    sourceRefs: v.sources,
+    sources: v.sources,
+    version: v.version,
+    latestVersion,
+    status: v.status,
+    reviewerId: v.reviewerId,
+    reviewedAt: v.reviewedAt,
+    publishedAt: v.publishedAt,
+    isOutdated: v.version < latestVersion,
+    isDeprecated: v.status === 'deprecated',
+    helpSection: WIKI_HELP_SECTION,
+    updatedAt: v.publishedAt ?? v.createdAt
+  };
+}
+
 export const getPublishedWikiPage = (req: Request, res: Response) => {
   const slug = String(req.params.slug || '').trim();
-  const page = slug ? getWikiPage(slug) : null;
+  if (!slug) {
+    res.status(404).json({ error: '页面不存在或未发布' });
+    return;
+  }
+  const versionParam = req.query.version !== undefined ? Number(req.query.version) : undefined;
+
+  if (versionParam !== undefined && Number.isFinite(versionParam)) {
+    const v = getWikiVersion(slug, versionParam);
+    // 草稿/待审绝不暴露给学生
+    if (!v || v.status === 'draft' || v.status === 'in_review') {
+      res.status(404).json({ error: '页面不存在或未发布' });
+      return;
+    }
+    const latest = getLatestPublishedVersion(slug);
+    res.json(wikiVersionPayload(v, latest?.version ?? v.version));
+    return;
+  }
+
+  const latest = getLatestPublishedVersion(slug);
+  if (latest) {
+    res.json(wikiVersionPayload(latest, latest.version));
+    return;
+  }
+  // 兼容：版本表完全没有记录时退回 wiki_documents 的 published 页
+  const page = getWikiPage(slug);
   if (!page || page.status !== 'published') {
     res.status(404).json({ error: '页面不存在或未发布' });
     return;
@@ -436,8 +492,27 @@ export const getPublishedWikiPage = (req: Request, res: Response) => {
     sections: page.sections as WikiSection[],
     relatedQuestions: page.relatedQuestions,
     sourceRefs: page.sourceRefs,
+    version: 1,
+    latestVersion: 1,
+    status: 'published',
+    isOutdated: false,
+    isDeprecated: false,
+    helpSection: WIKI_HELP_SECTION,
     updatedAt: page.updatedAt
   });
+};
+
+export const postWikiFeedback = (req: AuthRequest, res: Response) => {
+  const userId = resolveStudentUserId(req, res, req.body?.userId);
+  if (!userId) return;
+  const slug = String(req.params.slug || '').trim();
+  if (typeof req.body?.helpful !== 'boolean') {
+    res.status(400).json({ error: 'helpful 必填' });
+    return;
+  }
+  const version = Number.isFinite(Number(req.body?.version)) ? Number(req.body.version) : (getLatestPublishedVersion(slug)?.version ?? 1);
+  const result = submitWikiFeedback(slug, version, userId, req.body.helpful, typeof req.body?.comment === 'string' ? req.body.comment : undefined);
+  res.status(201).json(result);
 };
 
 export const getGroupedHistory = (req: AuthRequest, res: Response) => {

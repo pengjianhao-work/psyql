@@ -1,6 +1,8 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { resolveStudentUserId } from '../utils/resolveUserId';
+import { governedAgentProfile } from '../services/user/memoryGovernanceService';
+import { listMemoryOverrides } from '../db/memoryControlStore';
 import {
   ensureUserAgentProfile,
   getUserAgentProfile,
@@ -66,7 +68,7 @@ export function getUserAgentProfileHandler(req: AuthRequest, res: Response): voi
   const phase = resolveAgentPhase(userId);
 
   res.json({
-    ...profile,
+    ...governedAgentProfile(profile),
     phase,
     ragWeights: weights
   });

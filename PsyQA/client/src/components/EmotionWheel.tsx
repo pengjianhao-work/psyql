@@ -120,6 +120,7 @@ export const EmotionWheel: React.FC<EmotionWheelProps> = ({ selected, onChange, 
           </div>
         ))}
       </div>
+      {loadFailed && <p className="loop-wheel-disclaimer">情绪词库暂时使用内置版本，不影响本次选择。</p>}
       <p className="loop-wheel-disclaimer">这些是情绪觉察词，帮助留意状态，不是量表评估或诊断。</p>
     </div>
   );

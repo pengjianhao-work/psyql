@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { fetchPublishedWikiPage } from '../api';
 import { WikiPageDetail } from '../types';
+import { WikiDetailContent } from './MemoryWikiDrawer';
 
 interface WikiReaderModalProps {
-  page: { slug: string; title: string } | null;
+  page: { slug: string; title: string; version?: number } | null;
   onClose: () => void;
 }
 
@@ -11,6 +12,11 @@ export const WikiReaderModal: React.FC<WikiReaderModalProps> = ({ page, onClose 
   const [detail, setDetail] = useState<WikiPageDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [versionOverride, setVersionOverride] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    setVersionOverride(page?.version);
+  }, [page?.slug, page?.version]);
 
   useEffect(() => {
     if (!page) {
@@ -22,7 +28,7 @@ export const WikiReaderModal: React.FC<WikiReaderModalProps> = ({ page, onClose 
     setLoading(true);
     setError('');
     setDetail(null);
-    fetchPublishedWikiPage(page.slug)
+    fetchPublishedWikiPage(page.slug, undefined, versionOverride)
       .then((data) => {
         if (!cancelled) setDetail(data);
       })
@@ -35,7 +41,7 @@ export const WikiReaderModal: React.FC<WikiReaderModalProps> = ({ page, onClose 
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, versionOverride]);
 
   if (!page) return null;
 
@@ -52,41 +58,10 @@ export const WikiReaderModal: React.FC<WikiReaderModalProps> = ({ page, onClose 
           </button>
         </div>
         <div className="wiki-reader-body">
+          <p className="wiki-reader-status">内容用于心理教育和自助参考，不能替代专业心理咨询或医疗诊断。</p>
           {loading && <p className="wiki-reader-status">正在打开…</p>}
           {error && <p className="wiki-reader-status wiki-reader-error">{error}</p>}
-          {detail && (
-            <>
-              {detail.sections.map((section, idx) => (
-                <section key={idx} className="wiki-reader-section">
-                  <h4>{section.heading}</h4>
-                  <p>{section.body}</p>
-                </section>
-              ))}
-              {detail.relatedQuestions.length > 0 && (
-                <section className="wiki-reader-section">
-                  <h4>相关问题</h4>
-                  <ul>
-                    {detail.relatedQuestions.map((q, idx) => (
-                      <li key={idx}>{q}</li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {detail.sourceRefs.length > 0 && (
-                <section className="wiki-reader-section wiki-reader-sources">
-                  <h4>参考来源</h4>
-                  <ul>
-                    {detail.sourceRefs.map((ref, idx) => (
-                      <li key={idx}>
-                        <strong>{ref.question}</strong>
-                        <span>{ref.answer.slice(0, 80)}{ref.answer.length > 80 ? '…' : ''}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </>
-          )}
+          {detail && <WikiDetailContent detail={detail} onReloadLatest={() => setVersionOverride(undefined)} />}
         </div>
       </div>
     </div>

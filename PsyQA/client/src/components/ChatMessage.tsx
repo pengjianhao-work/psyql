@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { AgentPersona, Message, KnowledgeItem, SimilarQuestion, EmotionType } from '../types';
+import { AgentPersona, Message, KnowledgeItem, SimilarQuestion, EmotionType, Citation } from '../types';
+import { AnswerSourceBlock } from './AnswerSourceBlock';
 import { formatBotMessage, splitBotContent } from '../utils/formatMessage';
 import { parseKeywordTags, dedupeSimilarQuestions } from '../utils/refDisplay';
 import { PersonaAvatar } from './PersonaAvatar';
@@ -9,7 +10,7 @@ interface ChatMessageProps {
   message: Message;
   knowledgeSources?: KnowledgeItem[];
   onSimilarQuestionClick?: (question: string) => void;
-  onOpenWiki?: (slug: string, title: string) => void;
+  onOpenWiki?: (slug: string, title: string, version?: number) => void;
   onRetry?: (question: string) => void;
   /** 用户自定义形象卡：设置后 bot 头像换成形象头像 */
   persona?: AgentPersona;
@@ -278,6 +279,18 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
             </span>
             <span className="wiki-source-cta">读全文 →</span>
           </button>
+        )}
+
+        {!streaming && isBot && !!message.citations?.length && (
+          <AnswerSourceBlock
+            citations={message.citations}
+            onOpenWiki={(slug, label, version) => {
+              const hit = message.citations?.find(
+                (c): c is Extract<Citation, { kind: 'wiki' }> => c.kind === 'wiki' && c.pageId === slug
+              );
+              onOpenWiki?.(slug, label ?? hit?.label ?? slug, version ?? hit?.version);
+            }}
+          />
         )}
 
         {!streaming && isBot && knowledgeList.length > 0 && (

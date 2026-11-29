@@ -11,7 +11,8 @@ import {
   getSystemStats,
   getGroupedHistory,
   getInsightsStatus,
-  getPublishedWikiPage
+  getPublishedWikiPage,
+  postWikiFeedback
 } from '../controllers/questionController';
 import { postAnalyzePsych } from '../controllers/analyzeController';
 import { postSelfRating } from '../controllers/ratingController';
@@ -23,7 +24,14 @@ import {
   getWikiPages,
   getWikiPageDetail,
   patchWikiPageStatus,
-  postWikiRebuild
+  postWikiRebuild,
+  getWikiReviewQueue,
+  getWikiFeedbackList,
+  patchWikiFeedback,
+  getWikiVersions,
+  postWikiVersion,
+  postWikiVersionTransition,
+  postWikiVersionRollback
 } from '../controllers/knowledgeAdminController';
 import {
   getSessionFeedbackForDialog,
@@ -106,6 +114,14 @@ const askDailyQuota = createRateLimiter(300, 24 * 60 * 60 * 1000, askBucketKey);
 questionRouter.get('/', getQuestions);
 questionRouter.get('/categories', getAllCategories);
 
+import { getStudentMemoryCenter, postRevealMemory, patchStudentMemory, deleteStudentMemory,
+  postPauseMemory, postCleanupMemory, getStudentMemoryCenterV2, postMemoryEvent,
+  patchMemoryEvent, deleteMemoryEvent, postRecomputePortrait,
+  postConfirmEvent, postExcludeEvent, postConfirmFact, postMuteFact,
+  getThemePagesHandler, postThemePage, patchThemePage, deleteThemePageHandler,
+  postConfirmThemePage, postHideThemePage, getTimelineHandler, postMemoryFact,
+  patchMemoryFact as patchMemoryFactV2, deleteMemoryFact as deleteMemoryFactV2 } from '../controllers/memoryCenterController';
+
 const studentApi = [requireStudentAccess, assertSelfUserId] as const;
 
 questionRouter.post('/analyze', ...studentApi, postAnalyzePsych);
@@ -129,6 +145,31 @@ questionRouter.put('/support-preferences', ...studentApi, saveSupportPreferences
 questionRouter.get('/agent-profile', ...studentApi, getUserAgentProfileHandler);
 questionRouter.get('/agent-profile/export', ...studentApi, exportUserAgentProfileHandler);
 questionRouter.patch('/agent-profile', ...studentApi, patchUserAgentProfileHandler);
+questionRouter.get('/memory-center', ...studentApi, getStudentMemoryCenter);
+questionRouter.post('/memory-center/reveal', ...studentApi, postRevealMemory);
+questionRouter.patch('/memory-center/items', ...studentApi, patchStudentMemory);
+questionRouter.delete('/memory-center/items', ...studentApi, deleteStudentMemory);
+questionRouter.post('/memory-center/pause', ...studentApi, postPauseMemory);
+questionRouter.post('/memory-center/cleanup', ...studentApi, postCleanupMemory);
+questionRouter.get('/memory-center/v2', ...studentApi, getStudentMemoryCenterV2);
+questionRouter.post('/memory-center/events', ...studentApi, postMemoryEvent);
+questionRouter.patch('/memory-center/events/:id', ...studentApi, patchMemoryEvent);
+questionRouter.delete('/memory-center/events/:id', ...studentApi, deleteMemoryEvent);
+questionRouter.post('/memory-center/events/:id/confirm', ...studentApi, postConfirmEvent);
+questionRouter.post('/memory-center/events/:id/exclude', ...studentApi, postExcludeEvent);
+questionRouter.patch('/memory-center/facts/:id', ...studentApi, patchMemoryFactV2);
+questionRouter.delete('/memory-center/facts/:id', ...studentApi, deleteMemoryFactV2);
+questionRouter.post('/memory-center/facts/:id/confirm', ...studentApi, postConfirmFact);
+questionRouter.post('/memory-center/facts/:id/mute', ...studentApi, postMuteFact);
+questionRouter.post('/memory-center/recompute', ...studentApi, postRecomputePortrait);
+questionRouter.post('/memory-center/facts', ...studentApi, postMemoryFact);
+questionRouter.get('/memory-center/theme-pages', ...studentApi, getThemePagesHandler);
+questionRouter.post('/memory-center/theme-pages', ...studentApi, postThemePage);
+questionRouter.patch('/memory-center/theme-pages/:id', ...studentApi, patchThemePage);
+questionRouter.delete('/memory-center/theme-pages/:id', ...studentApi, deleteThemePageHandler);
+questionRouter.post('/memory-center/theme-pages/:id/confirm', ...studentApi, postConfirmThemePage);
+questionRouter.post('/memory-center/theme-pages/:id/hide', ...studentApi, postHideThemePage);
+questionRouter.get('/memory-center/timeline', ...studentApi, getTimelineHandler);
 questionRouter.get('/agent-memories', ...studentApi, listUserAgentMemoriesHandler);
 questionRouter.delete('/agent-memory', ...studentApi, deleteUserAgentMemoryHandler);
 questionRouter.get('/transcript-requests', ...studentApi, getStudentTranscriptRequests);
@@ -164,6 +205,7 @@ questionRouter.get('/bottle/plaza', ...studentApi, getBottlePlaza);
 questionRouter.get('/bottle/:bottleId/responses', ...studentApi, getBottleResponseList);
 questionRouter.post('/bottle/:bottleId/respond', ...studentApi, postBottleRespond);
 questionRouter.get('/wiki/:slug', ...studentApi, getPublishedWikiPage);
+questionRouter.post('/wiki/:slug/feedback', ...studentApi, postWikiFeedback);
 
 questionRouter.get('/stats', requireAuth, requireRole('admin'), getSystemStats);
 questionRouter.get('/admin/agent-profile', requireAuth, requireRole('admin'), getUserAgentProfileAdmin);
@@ -172,6 +214,14 @@ questionRouter.get('/admin/knowledge-items', requireAuth, requireRole('admin'), 
 questionRouter.post('/admin/knowledge-items', requireAuth, requireRole('admin'), postKnowledgeItem);
 questionRouter.post('/admin/knowledge-update', requireAuth, requireRole('admin'), postKnowledgeUpdate);
 questionRouter.get('/admin/wiki', requireAuth, requireRole('admin'), getWikiPages);
+// 静态路径必须先于 /admin/wiki/:slug，否则被 :slug 吞掉
+questionRouter.get('/admin/wiki/review-queue', requireAuth, requireRole('admin'), getWikiReviewQueue);
+questionRouter.get('/admin/wiki/feedback', requireAuth, requireRole('admin'), getWikiFeedbackList);
+questionRouter.patch('/admin/wiki/feedback/:id', requireAuth, requireRole('admin'), patchWikiFeedback);
+questionRouter.get('/admin/wiki/:slug/versions', requireAuth, requireRole('admin'), getWikiVersions);
+questionRouter.post('/admin/wiki/:slug/versions', requireAuth, requireRole('admin'), postWikiVersion);
+questionRouter.post('/admin/wiki/:slug/versions/:version/transition', requireAuth, requireRole('admin'), postWikiVersionTransition);
+questionRouter.post('/admin/wiki/:slug/versions/:version/rollback', requireAuth, requireRole('admin'), postWikiVersionRollback);
 questionRouter.get('/admin/wiki/:slug', requireAuth, requireRole('admin'), getWikiPageDetail);
 questionRouter.patch('/admin/wiki/:slug', requireAuth, requireRole('admin'), patchWikiPageStatus);
 questionRouter.post('/admin/wiki/rebuild', requireAuth, requireRole('admin'), postWikiRebuild);

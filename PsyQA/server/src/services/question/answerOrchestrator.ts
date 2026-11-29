@@ -1,4 +1,5 @@
 import { SimilarQuestion } from '../../types';
+import { getMemoryControl } from '../../db/memoryControlStore';
 import { retrieveKnowledge, KnowledgeItem, mergeRankedReferencesRRF } from '../knowledge/ragService';
 import { SearchResult, searchVectorDb } from '../knowledge/vectorDBService';
 import { formatEpisodeInstruction, planEpisode } from '../user/episodeLink';
@@ -14,9 +15,13 @@ import {
 } from '../common/historyManager';
 import { refreshUserProfile } from '../user/userProfileService';
 import { noteConversationTurn, resolveConversation } from '../../db/conversationStore';
+import { saveAnswerCitations } from '../../db/historyStore';
+import { getLatestPublishedVersion } from '../wiki/wikiVersionService';
+import type { Citation } from '../../types/memoryCenter';
 import {
   buildAgentPromptContext,
   formatPersonalMemories,
+  pickPersonalMemories,
   formatDurableMemory,
   rememberTurnExperience,
   scheduleUserDialogIndex,
@@ -127,6 +132,8 @@ export interface CombinedAnswer {
   seasonalRagLabel?: string;
   /** 本轮回答注入的 Wiki 主题页（供前端"延伸阅读"溯源，安全路径为 null） */
   wikiSource?: { slug: string; title: string; summary: string } | null;
+  /** 本次回答实际注入的记忆/Wiki 引用快照 */
+  citations?: import('../../types/memoryCenter').Citation[];
 }
 
 interface ModelConfig {
@@ -229,9 +236,10 @@ function getCacheKey(
   question: string,
   riskLevel: string,
   intentKind: string,
-  context: string
+  context: string,
+  memoryRevision: number
 ): string {
-  return `v6:${userId}:${riskLevel}:${intentKind}:${question}:${context}`.substring(0, 360);
+  return `v7:${userId}:${memoryRevision}:${riskLevel}:${intentKind}:${question}:${context}`.substring(0, 360);
 }
 
 function shouldSkipAnswerCache(riskLevel: string): boolean {
@@ -708,6 +716,7 @@ const generateAIAnswerBody = async (
     });
   }
 
+  const memoryRevision = getMemoryControl(userId).revision;
   const useLlm = !loadTestFast && shouldUseLlm();
   const llmPromise = useLlm ? isLlmAvailable() : Promise.resolve(false);
 
@@ -1039,7 +1048,7 @@ ${replyGuidance ? '- 语气和篇幅按【个人支持偏好】，像辅导员�
     2
   );
 
-  const cacheKey = getCacheKey(userId, question, risk.level, intent.kind, historySummary.substring(0, 80));
+  const cacheKey = getCacheKey(userId, question, risk.level, intent.kind, historySummary.substring(0, 80), memoryRevision);
   let answer: string | undefined;
   let answerLlmUsed = false;
   let reactUsed = false;
@@ -1222,6 +1231,49 @@ ${answer}
     session?.id
   );
   if (session) noteConversationTurn(userId, session.id, question);
+  let answerCitations: Citation[] = [];
+  try {
+    if (safetyPath) {
+      // 安全路径：危机/高风险回答绝不生成记忆或 Wiki citation，只走求助资源。
+      answerCitations = [];
+    } else {
+      // 真实引用快照：只记录实际注入 prompt 的记忆/Wiki，不是检索到的全部。
+      const citedMemories = pickPersonalMemories(personalMemoryHits, recentDialogs, {
+        question: fullText,
+        continuePrevious: intent.kind === 'followup'
+      });
+      const memoryDateLabel = (time?: string): string => {
+        const match = time?.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+        return match ? `对话记录 · ${match[1]}-${match[2]}-${match[3]}` : '对话记忆';
+      };
+      const memoryCitations: Citation[] = citedMemories.slice(0, 3).map(
+        (hit): Citation => ({
+          kind: 'memory',
+          layer: 'L1',
+          itemId: `dialog:${hit.dialogTime}`,
+          // 安全标签：绝不直接放 L1 原始对话全文，不超过 30 字
+          label: (hit.episodeTitle || memoryDateLabel(hit.dialogTime)).slice(0, 30),
+          status: 'fresh'
+        })
+      );
+      const wikiCitations: Citation[] = wikiHits.slice(0, 2).map((hit): Citation => {
+        const published = getLatestPublishedVersion(hit.slug);
+        return {
+          kind: 'wiki',
+          pageId: hit.slug,
+          version: published?.version ?? 1,
+          sectionId: '',
+          trustTier: published?.sources[0]?.kind ?? 'peer_material',
+          label: hit.title,
+          status: 'fresh'
+        };
+      });
+      answerCitations = [...memoryCitations, ...wikiCitations].slice(0, 5);
+    }
+    saveAnswerCitations(userId, dialogId, answerCitations);
+  } catch {
+    /* 引用快照尽力而为，不影响回答主链路 */
+  }
   try {
     refreshUserProfile(userId);
     rememberTurnExperience({
@@ -1316,6 +1368,7 @@ ${answer}
     wikiSource: wikiHits.length
       ? { slug: wikiHits[0].slug, title: wikiHits[0].title, summary: wikiHits[0].summary }
       : null,
+    citations: answerCitations,
     report: placeholderReport,
     reportPending: true,
     statModel,
