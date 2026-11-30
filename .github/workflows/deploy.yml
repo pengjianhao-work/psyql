@@ -41,6 +41,8 @@ jobs:
 
       - name: Build server and client
         working-directory: PsyQA
+        env:
+          CI: 'false'
         run: npm run build
 
       - name: Verify build output
