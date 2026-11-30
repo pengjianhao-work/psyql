@@ -24,25 +24,8 @@ client/build/
 chroma_data/
 qdrant_data/
 tools/qdrant/
-**/server/data/*.json
-!**/server/data/.gitkeep
-**/server/src/data/
-
-# 运行时聊天与交互记录
-**/user_history.json
-**/agent_interaction_log.json
-
-# 训练下载缓存（脚本会重新写入 training_data/.hf_cache）
-**/.hf_cache/
-# 训练评测运行时产物
-training_data/eval_counsel_report.json
-
-# 本地向量引擎运行时（历史里曾提交 qdrant 数据目录与二进制）
-qdrant_data/
-**/qdrant.exe
-
-# 调度与运行日志
-logs/
+server/data/*.json
+!server/data/.gitkeep
 
 # 系统与日志
 .DS_Store
@@ -62,17 +45,3 @@ __pycache__/
 # 临时/重复源码副本
 App(1).tsx
 StudentApp(1).tsx
-
-# 训练数据与评测产物（本机数据集，不进仓）
-training_data/
-
-# 一次性探查/评测脚本
-scripts/_tmp_*
-scripts/_time_*
-
-# 遗留副本目录
-PsyQA (1)/
-
-# 数据库备份目录
-backups/
-**/backups/
