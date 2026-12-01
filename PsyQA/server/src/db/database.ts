@@ -675,6 +675,27 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_wiki_feedback_page ON wiki_feedback(page_id, status);
     `
   },
+  {
+    version: 15,
+    sql: `
+      CREATE TABLE IF NOT EXISTS user_memory_narrative_versions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        page_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        sections_json TEXT NOT NULL,
+        source_ids_json TEXT NOT NULL,
+        source_fingerprint TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'draft',
+        stale INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        confirmed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_narrative_page ON user_memory_narrative_versions(user_id, page_id, version);
+    `
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = 1 + MIGRATIONS.length;
