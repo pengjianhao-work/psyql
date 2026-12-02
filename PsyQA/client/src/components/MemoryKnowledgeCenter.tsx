@@ -183,6 +183,8 @@ export const MemoryKnowledgeCenter: React.FC<{ userId: string }> = ({ userId }) 
   const v2facts = dataV2?.facts ?? [];
   const v2events = dataV2?.events ?? [];
 
+  const selectedNodeId = selected ? selected.id : page ? `wiki:${page.slug}` : null;
+
   return createPortal(<dialog ref={dialog} className="memory-center" aria-labelledby="memory-center-title" onKeyDown={trapMemoryDialogTab} onCancel={(event) => {
     if (event.target !== event.currentTarget) return;
     event.preventDefault(); if (!busy) setOpen(false);
@@ -228,7 +230,7 @@ export const MemoryKnowledgeCenter: React.FC<{ userId: string }> = ({ userId }) 
 
       {graphOpen && (
         <Suspense fallback={<div className="memory-center-loading" role="status">星图加载中…</div>}>
-          <MemoryGraphPanel memories={data.memories} wikis={data.wikis} filter={filter} query={query} focusNodeId={focusNodeId} focusKey={focusKey} onSelect={selectNode} onFallback={() => setGraphOpen(false)} />
+          <MemoryGraphPanel memories={data.memories} wikis={data.wikis} filter={filter} query={query} focusNodeId={focusNodeId} focusKey={focusKey} selectedNodeId={selectedNodeId} onSelect={selectNode} onFallback={() => setGraphOpen(false)} />
         </Suspense>
       )}
 
