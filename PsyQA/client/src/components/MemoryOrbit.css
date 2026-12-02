@@ -292,6 +292,56 @@
   line-height: 1.6;
 }
 
+.memory-orbit-breadcrumb {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid rgba(46, 90, 76, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #2e5a4c;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 6px 18px rgba(46, 90, 76, 0.08);
+}
+
+.memory-orbit-breadcrumb button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #4a9079;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.memory-orbit-label--theme {
+  width: 132px;
+  text-align: center;
+  border-color: rgba(46, 90, 76, 0.24);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.memory-orbit-label--theme .memory-orbit-chip {
+  justify-self: center;
+}
+
+.memory-orbit-label--theme strong {
+  text-align: center;
+}
+
+.memory-orbit-label--theme small {
+  text-align: center;
+}
+
 .memory-orbit-controls {
   position: absolute;
   bottom: 226px;

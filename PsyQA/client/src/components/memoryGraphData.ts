@@ -16,7 +16,7 @@ export const MEMORY_GROUP_COLORS: Record<MemoryGroupKey, { main: string; soft: s
 
 export interface MemoryGraphNode {
   id: string;
-  kind: 'core' | 'memory' | 'wiki';
+  kind: 'core' | 'memory' | 'wiki' | 'theme';
   label: string;
   sublabel: string;
   group: MemoryGroupKey | 'core' | 'wiki';
@@ -180,6 +180,23 @@ export function buildMemoryGraph(memories: MemoryCenterItem[], wikis: MemoryCent
   });
 
   const groupKeys: MemoryGroupKey[] = ['current', 'methods', 'preference', 'relationships'];
+  groupKeys.forEach((group) => {
+    const count = memoryGroupTotals[group];
+    if (!count) return;
+    const angle = GROUP_ANGLES[group];
+    nodes.push({
+      id: `theme:${group}`, kind: 'theme',
+      label: MEMORY_FILTER_LABELS[group],
+      sublabel: `${count} 条记忆 · 点击进入`,
+      group,
+      position: [Math.cos(angle) * 5.7, 0.32, Math.sin(angle) * 5.7 * 0.84],
+      reason: `主题枢纽：归入「${MEMORY_FILTER_LABELS[group]}」的 ${count} 条真实记忆。点击进入该主题分支，再逐层查看每条对话。`
+    });
+    edges.push({
+      id: `hub:${group}`, source: 'core-me', target: `theme:${group}`, kind: 'ownership', verified: true,
+      reason: `主题归属：「${MEMORY_FILTER_LABELS[group]}」是你的一个记忆主题分支。`
+    });
+  });
   const wikiGroupOf = (wiki: MemoryCenterWiki, index: number): MemoryGroupKey =>
     WIKI_GROUP_BY_CATEGORY[wiki.category] || groupKeys[index % groupKeys.length];
   const wikiCounts: Record<MemoryGroupKey, number> = { current: 0, methods: 0, preference: 0, relationships: 0 };

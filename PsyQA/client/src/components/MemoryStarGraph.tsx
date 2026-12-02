@@ -6,7 +6,7 @@ import { MemoryCenterItem, MemoryCenterWiki } from '../api';
 import './MemoryOrbit.css';
 import {
   buildMemoryGraph, matchesMemoryFilter, matchesWikiFilter, MEMORY_FILTER_LABELS, MEMORY_GROUP_COLORS,
-  MemoryFilterKey, MemoryGraphEdge, MemoryGraphNode, memorySearchText, wikiSearchText
+  MemoryFilterKey, MemoryGraphEdge, MemoryGraphNode, MemoryGroupKey, memorySearchText, wikiSearchText
 } from './memoryGraphData';
 import {
   ActiveCurveSpec, createGlowTexture, createOrbitalTrack, createPulseStream, createStarDustLayer, prefersReducedMotion
@@ -46,6 +46,7 @@ type EdgeRecord = {
 type SceneActions = {
   syncGraph: (nextGraph: ReturnType<typeof buildMemoryGraph>) => void;
   applyView: () => void;
+  applyDrill: () => void;
   focus: (id: string) => void;
   reset: () => void;
   zoom: (direction: 1 | -1) => void;
@@ -58,6 +59,7 @@ const easeInOut = (value: number) => value < 0.5 ? 4 * value ** 3 : 1 - ((-2 * v
 
 function passesFilter(node: MemoryGraphNode, filter: MemoryFilterKey): boolean {
   if (node.kind === 'core' || filter === 'all') return true;
+  if (node.kind === 'theme') return node.group === filter;
   if (node.kind === 'wiki') return matchesWikiFilter(filter);
   return !!node.item && matchesMemoryFilter(node.item, filter);
 }
@@ -65,7 +67,7 @@ function passesFilter(node: MemoryGraphNode, filter: MemoryFilterKey): boolean {
 function passesQuery(node: MemoryGraphNode, query: string): boolean {
   const text = query.trim().toLowerCase();
   if (!text) return true;
-  if (node.kind === 'core') return true;
+  if (node.kind === 'core' || node.kind === 'theme') return true;
   if (node.item) return memorySearchText(node.item).includes(text);
   return !!node.wiki && wikiSearchText(node.wiki).includes(text);
 }
@@ -81,6 +83,14 @@ function makeLabel(node: MemoryGraphNode): HTMLButtonElement {
   let mask: HTMLSpanElement | null = null;
   if (node.kind === 'core') {
     chip.textContent = '核心锚点';
+    title.textContent = node.label;
+    sub.textContent = node.sublabel;
+  } else if (node.kind === 'theme') {
+    const group = node.group as keyof typeof MEMORY_GROUP_COLORS;
+    const colors = MEMORY_GROUP_COLORS[group];
+    chip.textContent = '主题';
+    chip.style.background = colors.soft;
+    chip.style.color = colors.text;
     title.textContent = node.label;
     sub.textContent = node.sublabel;
   } else if (node.kind === 'memory') {
@@ -117,6 +127,8 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
   const [failed, setFailed] = useState(false);
   const [rotating, setRotating] = useState(() => !prefersReducedMotion());
   const [legendOpen, setLegendOpen] = useState(false);
+  const [drillGroup, setDrillGroup] = useState<MemoryGroupKey | null>(null);
+  const drillRef = useRef<MemoryGroupKey | null>(null);
   const [graphQuery, setGraphQuery] = useState(query);
   const filterRef = useRef(filter);
   const queryRef = useRef(query);
@@ -255,6 +267,12 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
             new THREE.LineBasicMaterial({ color: 0x4b9b82, transparent: true, opacity: 0.62 })
           ));
           halo = makeNodeHalo(0x6a9c86, 1.15, 0.34);
+          mesh.add(halo);
+        } else if (node.kind === 'theme') {
+          const colors = MEMORY_GROUP_COLORS[node.group as keyof typeof MEMORY_GROUP_COLORS];
+          material = new THREE.MeshStandardMaterial({ color: colors.main, emissive: colors.main, emissiveIntensity: 0.34, roughness: 0.42, metalness: 0.1 });
+          mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), material);
+          halo = makeNodeHalo(colors.main, 1.8, 0.5);
           mesh.add(halo);
         } else {
           const colors = MEMORY_GROUP_COLORS[node.group as keyof typeof MEMORY_GROUP_COLORS];
@@ -422,7 +440,12 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
     }
 
     function chooseNode(node: MemoryGraphNode) {
+      if (node.kind === 'theme') {
+        setDrillGroup((prev) => prev === node.group ? null : (node.group as MemoryGroupKey));
+        return;
+      }
       if (node.kind === 'core') {
+        setDrillGroup(null);
         flyTo(homeTarget, homeCamera);
       } else {
         focusNode(node.id);
@@ -430,14 +453,34 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
       selectRef.current(node);
     }
 
+    function applyDrill() {
+      applyView();
+      const drill = drillRef.current;
+      if (!drill) {
+        flyTo(homeTarget, homeCamera);
+        return;
+      }
+      const hub = nodes.get(`theme:${drill}`);
+      if (!hub) return;
+      const pos = hub.mesh.position.clone();
+      const outward = pos.clone().setY(0).normalize();
+      const camPos = pos.clone().add(outward.multiplyScalar(3.4)).add(new THREE.Vector3(0, 2.1, 0));
+      flyTo(pos.clone().multiplyScalar(0.7), camPos);
+    }
+
     function applyView() {
       const visible = new Map<string, boolean>();
       const queryPasses = new Map<string, boolean>();
       const hasQuery = queryRef.current.trim().length > 0;
+      const drill = drillRef.current;
       nodes.forEach((record, id) => {
         const filterPass = passesFilter(record.node, filterRef.current);
         const queryPass = passesQuery(record.node, queryRef.current);
-        const show = filterPass;
+        let show = filterPass;
+        if (drill) {
+          if (record.node.kind === 'memory' || record.node.kind === 'theme') show = record.node.group === drill;
+          if (record.node.kind === 'wiki') show = false;
+        }
         visible.set(id, show);
         queryPasses.set(id, queryPass);
         record.mesh.visible = show;
@@ -477,6 +520,7 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
     actions.current = {
       syncGraph: buildSceneGraph,
       applyView,
+      applyDrill,
       focus: focusNode,
       reset: () => flyTo(homeTarget, homeCamera),
       zoom,
@@ -643,6 +687,10 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
     actions.current?.applyView();
   }, [filter, query, selectedNodeId]);
   useEffect(() => {
+    drillRef.current = drillGroup;
+    actions.current?.applyDrill();
+  }, [drillGroup]);
+  useEffect(() => {
     rotatingRef.current = rotating;
     actions.current?.setAutoRotate(rotating);
   }, [rotating]);
@@ -654,8 +702,15 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
     <div className="memory-orbit-scene" ref={host} />
     <div className="memory-orbit-hint" aria-hidden="true"><span />左键拖拽旋转 · 滚轮缩放 · 点击节点查看或纠正</div>
     <div ref={tooltip} className="memory-orbit-tooltip" hidden><strong>引用与关联依据</strong><span /></div>
+    {drillGroup && (
+      <div className="memory-orbit-breadcrumb" aria-label="星图层级">
+        <button type="button" onClick={() => setDrillGroup(null)}>记忆星图</button>
+        <span aria-hidden="true">›</span>
+        <span>{MEMORY_FILTER_LABELS[drillGroup]}</span>
+      </div>
+    )}
     <div className="memory-orbit-controls" aria-label="星图视角控制">
-      <button type="button" onClick={() => actions.current?.reset()}>重置视角</button>
+      <button type="button" onClick={() => { setDrillGroup(null); actions.current?.reset(); }}>重置视角</button>
       <button type="button" aria-pressed={rotating} onClick={() => setRotating((value) => !value)}>{rotating ? '暂停微旋转' : '开启微旋转'}</button>
       <button type="button" aria-label="拉近星图" onClick={() => actions.current?.zoom(1)}>＋</button>
       <button type="button" aria-label="拉远星图" onClick={() => actions.current?.zoom(-1)}>－</button>
