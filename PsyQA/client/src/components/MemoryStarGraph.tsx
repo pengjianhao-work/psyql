@@ -57,6 +57,11 @@ const CORE_COLOR = 0x2e5a4c;
 const WIKI_COLOR = 0xf0f6f1;
 const easeInOut = (value: number) => value < 0.5 ? 4 * value ** 3 : 1 - ((-2 * value + 2) ** 3) / 2;
 
+function threadKey(item: MemoryCenterItem): string {
+  if (item.sensitivity === 'sensitive') return 'sensitive';
+  return item.categories?.[0] || 'other';
+}
+
 function passesFilter(node: MemoryGraphNode, filter: MemoryFilterKey): boolean {
   if (node.kind === 'core' || filter === 'all') return true;
   if (node.kind === 'theme') return node.group === filter;
@@ -129,6 +134,8 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
   const [legendOpen, setLegendOpen] = useState(false);
   const [drillGroup, setDrillGroup] = useState<MemoryGroupKey | null>(null);
   const drillRef = useRef<MemoryGroupKey | null>(null);
+  const [drillMemoryId, setDrillMemoryId] = useState<string | null>(null);
+  const drillMemoryRef = useRef<string | null>(null);
   const [graphQuery, setGraphQuery] = useState(query);
   const filterRef = useRef(filter);
   const queryRef = useRef(query);
@@ -349,7 +356,9 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
 
     function syncHighlightState(x = 0, y = 0) {
       const tip = tooltip.current;
-      const activeId = hoveredId || (selectedRef.current && nodes.has(selectedRef.current) ? selectedRef.current : null);
+      const activeId = hoveredId
+        || (selectedRef.current && nodes.has(selectedRef.current) ? selectedRef.current : null)
+        || (drillMemoryRef.current && nodes.has(drillMemoryRef.current) ? drillMemoryRef.current : null);
       activeCurves.length = 0;
       if (!activeId) {
         nodes.forEach(({ label, mesh, baseScale }) => {
@@ -441,10 +450,25 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
 
     function chooseNode(node: MemoryGraphNode) {
       if (node.kind === 'theme') {
-        setDrillGroup((prev) => prev === node.group ? null : (node.group as MemoryGroupKey));
+        if (drillRef.current === node.group) {
+          setDrillMemoryId(null);
+          setDrillGroup(null);
+        } else {
+          setDrillMemoryId(null);
+          setDrillGroup(node.group as MemoryGroupKey);
+        }
+        return;
+      }
+      if (node.kind === 'memory' && drillRef.current) {
+        if (drillMemoryRef.current === node.id) {
+          selectRef.current(node);
+        } else {
+          setDrillMemoryId(node.id);
+        }
         return;
       }
       if (node.kind === 'core') {
+        setDrillMemoryId(null);
         setDrillGroup(null);
         flyTo(homeTarget, homeCamera);
       } else {
@@ -455,6 +479,17 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
 
     function applyDrill() {
       applyView();
+      const drilledMemory = drillMemoryRef.current;
+      if (drilledMemory) {
+        const record = nodes.get(drilledMemory);
+        if (record) {
+          const pos = record.mesh.position.clone();
+          const dir = pos.clone().setY(0).normalize();
+          const camPos = pos.clone().add(dir.multiplyScalar(2.6)).add(new THREE.Vector3(0, 1.5, 0));
+          flyTo(pos, camPos);
+          return;
+        }
+      }
       const drill = drillRef.current;
       if (!drill) {
         flyTo(homeTarget, homeCamera);
@@ -480,6 +515,11 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
         if (drill) {
           if (record.node.kind === 'memory' || record.node.kind === 'theme') show = record.node.group === drill;
           if (record.node.kind === 'wiki') show = false;
+        }
+        const drilledMemory = drillMemoryRef.current;
+        if (show && drilledMemory && record.node.kind === 'memory') {
+          const focusItem = nodes.get(drilledMemory)?.node.item;
+          show = id === drilledMemory || (!!record.node.item && !!focusItem && threadKey(record.node.item) === threadKey(focusItem));
         }
         visible.set(id, show);
         queryPasses.set(id, queryPass);
@@ -688,8 +728,13 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
   }, [filter, query, selectedNodeId]);
   useEffect(() => {
     drillRef.current = drillGroup;
+    if (!drillGroup) setDrillMemoryId(null);
     actions.current?.applyDrill();
   }, [drillGroup]);
+  useEffect(() => {
+    drillMemoryRef.current = drillMemoryId;
+    actions.current?.applyDrill();
+  }, [drillMemoryId]);
   useEffect(() => {
     rotatingRef.current = rotating;
     actions.current?.setAutoRotate(rotating);
@@ -704,13 +749,23 @@ const MemoryStarGraph: React.FC<Props> = ({ memories, wikis, filter, query, focu
     <div ref={tooltip} className="memory-orbit-tooltip" hidden><strong>引用与关联依据</strong><span /></div>
     {drillGroup && (
       <div className="memory-orbit-breadcrumb" aria-label="星图层级">
-        <button type="button" onClick={() => setDrillGroup(null)}>记忆星图</button>
+        <button type="button" onClick={() => { setDrillMemoryId(null); setDrillGroup(null); }}>记忆星图</button>
         <span aria-hidden="true">›</span>
-        <span>{MEMORY_FILTER_LABELS[drillGroup]}</span>
+        {drillMemoryId ? (
+          <button type="button" onClick={() => setDrillMemoryId(null)}>{MEMORY_FILTER_LABELS[drillGroup]}</button>
+        ) : (
+          <span>{MEMORY_FILTER_LABELS[drillGroup]}</span>
+        )}
+        {drillMemoryId && (
+          <>
+            <span aria-hidden="true">›</span>
+            <span>对话片段</span>
+          </>
+        )}
       </div>
     )}
     <div className="memory-orbit-controls" aria-label="星图视角控制">
-      <button type="button" onClick={() => { setDrillGroup(null); actions.current?.reset(); }}>重置视角</button>
+      <button type="button" onClick={() => { setDrillMemoryId(null); setDrillGroup(null); actions.current?.reset(); }}>重置视角</button>
       <button type="button" aria-pressed={rotating} onClick={() => setRotating((value) => !value)}>{rotating ? '暂停微旋转' : '开启微旋转'}</button>
       <button type="button" aria-label="拉近星图" onClick={() => actions.current?.zoom(1)}>＋</button>
       <button type="button" aria-label="拉远星图" onClick={() => actions.current?.zoom(-1)}>－</button>
