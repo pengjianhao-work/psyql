@@ -169,11 +169,7 @@ export function createApp(): Express {
     res.json({
       uptimeSec: Math.round(process.uptime()),
       memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
-      nodeEnv: env.nodeEnv,
-      activeHandles: (process as NodeJS.Process & { _getActiveHandles?: () => unknown[] })
-        ._getActiveHandles
-        ? undefined
-        : undefined
+      nodeEnv: env.nodeEnv
     });
   });
 

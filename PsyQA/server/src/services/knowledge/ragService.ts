@@ -20,6 +20,8 @@ export interface KnowledgeTags {
 }
 
 export interface KnowledgeItem {
+  /** 知识库文档 id：合并排序全程透传，不得丢失（工程第 8 条） */
+  id?: string;
   question: string;
   answer: string;
   tags?: KnowledgeTags;
@@ -199,7 +201,7 @@ export function mergeRankedReferences(
   }
 
   for (const result of vectorResults) {
-    const item: KnowledgeItem = { question: result.question, answer: polishKnowledgeAnswer(result.answer) };
+    const item: KnowledgeItem = { id: result.id, question: result.question, answer: polishKnowledgeAnswer(result.answer) };
     const score = scoreKnowledgeItem(query, item, {
       problemCategory,
       emotion,
@@ -243,14 +245,16 @@ export function mergeRankedReferencesRRF(
   });
 
   vectorResults.forEach((result, rank) => {
-    const item: KnowledgeItem = {
-      question: result.question,
-      answer: polishKnowledgeAnswer(result.answer)
-    };
-    const key = item.question.slice(0, 80);
+    const key = result.question.slice(0, 80);
     const rrf = 1 / (RRF_K + rank + 1);
     const vecBoost = result.similarity * 0.25;
     const prev = scores.get(key);
+    const item: KnowledgeItem = {
+      ...(prev?.item ?? {}),
+      id: result.id,
+      question: result.question,
+      answer: polishKnowledgeAnswer(result.answer)
+    };
     const total = (prev?.score ?? 0) + rrf + vecBoost;
     scores.set(key, { item, score: total });
   });

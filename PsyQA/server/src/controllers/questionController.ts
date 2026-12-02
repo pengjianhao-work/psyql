@@ -2,7 +2,7 @@
 import { Question } from '../types';
 import {
   loadQuestions,
-  findSimilarQuestions,
+  findSimilarQuestionsAsync,
   generateAIAnswer,
   getCategories,
   getUserProgressData,
@@ -54,6 +54,19 @@ interface UserServiceMetrics {
 }
 
 const userMetrics = new Map<string, UserServiceMetrics>();
+const USER_METRICS_CAP = 5000;
+
+/** 超出容量时按 lastSeenAt 淘汰最久未活跃的一半，避免长运行无界增长 */
+function evictUserMetricsIfNeeded(): void {
+  if (userMetrics.size <= USER_METRICS_CAP) return;
+  const entries = Array.from(userMetrics.entries()).sort((a, b) =>
+    a[1].lastSeenAt < b[1].lastSeenAt ? -1 : 1
+  );
+  const removeCount = Math.floor(entries.length / 2);
+  for (let i = 0; i < removeCount; i += 1) {
+    userMetrics.delete(entries[i][0]);
+  }
+}
 
 const updateUserMetrics = (
   userId: string,
@@ -61,6 +74,7 @@ const updateUserMetrics = (
   isFailure: boolean,
   riskLevel: string
 ) => {
+  evictUserMetricsIfNeeded();
   const current = userMetrics.get(userId) || {
     userId,
     totalRequests: 0,
@@ -313,9 +327,9 @@ export const askQuestion = async (req: AuthRequest, res: Response) => {
     inFlightUsers.add(activeUserId);
     activeRequests += 1;
     await ensureQuestionsLoaded();
-    let similarReady: ReturnType<typeof findSimilarQuestions> | null = null;
-    const similarPromise = Promise.resolve().then(() => {
-      similarReady = findSimilarQuestions(userQuestion, questions, 3, description);
+    let similarReady: Awaited<ReturnType<typeof findSimilarQuestionsAsync>> | null = null;
+    const similarPromise = findSimilarQuestionsAsync(userQuestion, questions, 3, description).then((result) => {
+      similarReady = result;
     });
     const result = await generateAIAnswer(
       userQuestion,
@@ -356,7 +370,15 @@ export const askQuestionStream = async (req: AuthRequest, res: Response) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
 
+  // 客户端断开（停止生成/网络中断）后停止写事件；生成仍继续完成以保证对话落库一致，
+  // 真正的下游 LLM 取消需要 llmClient 全链路 abort 支持，另行实施。
+  let clientClosed = false;
+  req.on('close', () => {
+    clientClosed = true;
+  });
+
   const sendEvent = (payload: Record<string, unknown>) => {
+    if (clientClosed || res.writableEnded) return;
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
 
@@ -364,9 +386,9 @@ export const askQuestionStream = async (req: AuthRequest, res: Response) => {
     inFlightUsers.add(activeUserId);
     activeRequests += 1;
     await ensureQuestionsLoaded();
-    let similarReady: ReturnType<typeof findSimilarQuestions> | null = null;
-    const similarPromise = Promise.resolve().then(() => {
-      similarReady = findSimilarQuestions(userQuestion, questions, 3, description);
+    let similarReady: Awaited<ReturnType<typeof findSimilarQuestionsAsync>> | null = null;
+    const similarPromise = findSimilarQuestionsAsync(userQuestion, questions, 3, description).then((result) => {
+      similarReady = result;
     });
 
     const result = await generateAIAnswer(

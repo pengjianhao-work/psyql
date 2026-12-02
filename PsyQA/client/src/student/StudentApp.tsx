@@ -549,7 +549,24 @@ const [mainView, setMainView] = useState<'chat' | 'loop' | 'record' | 'bottle'>(
 
       if (!response) {
         setMessages((prev) => prev.filter((m) => m.id !== botId));
-        response = await askQuestion(question, description, currentUserId, counselMode);
+        // 流式中断时后端可能仍持有 inFlight 锁（生成尚未收尾），直接回退会撞 429；
+        // 对 429 做短退避重试，其余错误直接抛出
+        const fallbackWithBackoff = async (): Promise<typeof response> => {
+          const delays = [1200, 2500];
+          for (let attempt = 0; ; attempt += 1) {
+            try {
+              return await askQuestion(question, description, currentUserId, counselMode);
+            } catch (err) {
+              const status = (err as { response?: { status?: number } })?.response?.status;
+              if (status === 429 && attempt < delays.length) {
+                await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+                continue;
+              }
+              throw err;
+            }
+          }
+        };
+        response = await fallbackWithBackoff();
         // 流式已产生的内容已被移除，改由下方非流式分支完整写入回复
         streamOk = false;
       } else if (!streamOk) {

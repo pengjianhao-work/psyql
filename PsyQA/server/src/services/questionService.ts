@@ -3,6 +3,7 @@ export { generateAIAnswer } from './question/answerOrchestrator';
 export {
   loadQuestions,
   findSimilarQuestions,
+  findSimilarQuestionsAsync,
   getCategories,
   getAllCategories,
   enhanceQueryWithKeywords,

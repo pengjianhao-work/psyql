@@ -22,6 +22,9 @@ services:
       # bge-m3 / bge-reranker 为本机 Python 服务，容器外运行，经宿主机访问
       - LOCAL_BGE_URL=${LOCAL_BGE_URL:-http://host.docker.internal:8091}
       - LOCAL_RERANK_URL=${LOCAL_RERANK_URL:-http://host.docker.internal:8092}
+      # 代码实际读取的是 BGE_M3_URL / BGE_RERANK_URL（LOCAL_* 仅为兼容保留）
+      - BGE_M3_URL=${BGE_M3_URL:-http://host.docker.internal:8091}
+      - BGE_RERANK_URL=${BGE_RERANK_URL:-http://host.docker.internal:8092}
       - PSYQA_SERVE_CLIENT=1
       - TRUST_PROXY=1
     volumes:

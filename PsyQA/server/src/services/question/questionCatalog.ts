@@ -1,7 +1,14 @@
 import * as fs from 'fs';
 import { Question, SimilarQuestion } from '../../types';
-import { preprocessText, computeTextRelevance, buildRetrievalQuery } from '../../utils/textProcessor';
-import { hasDirectTopicOverlap } from '../../utils/relevanceFilter';
+import {
+  preprocessText,
+  computeTextRelevance,
+  computeTextRelevanceWithFeatures,
+  buildRelevanceTargetFeatures,
+  buildRetrievalQuery,
+  type RelevanceTargetFeatures
+} from '../../utils/textProcessor';
+import { hasDirectTopicOverlap, prepareTopicOverlapText, hasDirectTopicOverlapPrepared } from '../../utils/relevanceFilter';
 import { psyqaFullJsonPath } from '../../config/paths';
 
 const PSYCHOLOGY_KEYWORDS = [
@@ -44,31 +51,31 @@ export const loadQuestions = async (): Promise<Question[]> => {
   });
 };
 
-export const findSimilarQuestions = (
-  query: string,
-  questions: Question[],
-  topN: number = 3,
-  description?: string
+const scoreSimilarQuestion = (
+  q: Question,
+  rawQuery: string,
+  queryText: string
+): SimilarQuestion => {
+  const relevance = computeTextRelevance(queryText, q.question, q.description);
+  const keywordBonus =
+    q.keywords && preprocessText(queryText).includes(preprocessText(q.keywords)) ? 2 : 0;
+  const blob = `${q.question} ${q.description || ''} ${q.keywords || ''}`;
+  const overlapBonus =
+    hasDirectTopicOverlap(rawQuery, q.question) || hasDirectTopicOverlap(rawQuery, blob) ? 8 : 0;
+  return {
+    question: q.question,
+    description: q.description,
+    keywords: q.keywords,
+    answers: q.answers,
+    similarity: relevance + keywordBonus + overlapBonus
+  };
+};
+
+const rankScoredSimilarQuestions = (
+  scored: SimilarQuestion[],
+  rawQuery: string,
+  topN: number
 ): SimilarQuestion[] => {
-  const rawQuery = description ? `${query} ${description}` : query;
-  const queryText = enhanceQueryWithKeywords(rawQuery);
-
-  const scored = questions.map((q) => {
-    const relevance = computeTextRelevance(queryText, q.question, q.description);
-    const keywordBonus =
-      q.keywords && preprocessText(queryText).includes(preprocessText(q.keywords)) ? 2 : 0;
-    const blob = `${q.question} ${q.description || ''} ${q.keywords || ''}`;
-    const overlapBonus =
-      hasDirectTopicOverlap(rawQuery, q.question) || hasDirectTopicOverlap(rawQuery, blob) ? 8 : 0;
-    return {
-      question: q.question,
-      description: q.description,
-      keywords: q.keywords,
-      answers: q.answers,
-      similarity: relevance + keywordBonus + overlapBonus
-    };
-  });
-
   const sorted = scored
     .filter((s) => {
       if (s.similarity < MIN_SIMILAR_QUESTION_SCORE) return false;
@@ -87,6 +94,103 @@ export const findSimilarQuestions = (
   const topScore = sorted[0].similarity;
   const minScore = Math.max(MIN_SIMILAR_QUESTION_SCORE * 0.55, topScore * 0.5);
   return sorted.filter((s) => s.similarity >= minScore).slice(0, topN);
+};
+
+export const findSimilarQuestions = (
+  query: string,
+  questions: Question[],
+  topN: number = 3,
+  description?: string
+): SimilarQuestion[] => {
+  const rawQuery = description ? `${query} ${description}` : query;
+  const queryText = enhanceQueryWithKeywords(rawQuery);
+  const scored = questions.map((q) => scoreSimilarQuestion(q, rawQuery, queryText));
+  return rankScoredSimilarQuestions(scored, rawQuery, topN);
+};
+
+const SIMILAR_SCAN_CHUNK = 2000;
+
+const yieldToEventLoop = (): Promise<void> =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+
+interface SimilarScanCacheEntry {
+  features: RelevanceTargetFeatures;
+  keywordsText: string | null;
+  overlapQ: string;
+  overlapBlob: string;
+}
+
+/** 按 questions 数组对象缓存预计算特征；题库重载换新数组时自动失效重建 */
+const similarScanCaches = new WeakMap<Question[], SimilarScanCacheEntry[]>();
+
+const buildSimilarScanCacheEntry = (q: Question): SimilarScanCacheEntry => ({
+  features: buildRelevanceTargetFeatures(q.question, q.description),
+  keywordsText: q.keywords ? preprocessText(q.keywords) : null,
+  overlapQ: prepareTopicOverlapText(q.question),
+  overlapBlob: prepareTopicOverlapText(`${q.question} ${q.description || ''} ${q.keywords || ''}`)
+});
+
+/**
+ * 与 findSimilarQuestions 评分语义完全一致，但：
+ * 1. 问题侧的 n-gram/预处理/同义扩展在首次扫描时一次性预计算并缓存（结果不变，省掉每次全量重算）；
+ * 2. 扫描按片切分并在片间让出事件循环，避免阻塞流式输出与其他请求。
+ */
+export const findSimilarQuestionsAsync = async (
+  query: string,
+  questions: Question[],
+  topN: number = 3,
+  description?: string
+): Promise<SimilarQuestion[]> => {
+  const rawQuery = description ? `${query} ${description}` : query;
+  const queryText = enhanceQueryWithKeywords(rawQuery);
+  const preprocessedQueryText = preprocessText(queryText);
+  const preparedRawQuery = prepareTopicOverlapText(rawQuery.trim());
+
+  let cache = similarScanCaches.get(questions);
+  if (!cache) {
+    const entries: SimilarScanCacheEntry[] = new Array(questions.length);
+    for (let start = 0; start < questions.length; start += SIMILAR_SCAN_CHUNK) {
+      const end = Math.min(questions.length, start + SIMILAR_SCAN_CHUNK);
+      for (let i = start; i < end; i += 1) {
+        entries[i] = buildSimilarScanCacheEntry(questions[i]);
+      }
+      if (end < questions.length) {
+        await yieldToEventLoop();
+      }
+    }
+    similarScanCaches.set(questions, entries);
+    cache = entries;
+  }
+
+  const scored: SimilarQuestion[] = [];
+  for (let start = 0; start < questions.length; start += SIMILAR_SCAN_CHUNK) {
+    const end = Math.min(questions.length, start + SIMILAR_SCAN_CHUNK);
+    for (let i = start; i < end; i += 1) {
+      const q = questions[i];
+      const entry = cache[i];
+      const relevance = computeTextRelevanceWithFeatures(queryText, entry.features);
+      const keywordBonus =
+        entry.keywordsText !== null && preprocessedQueryText.includes(entry.keywordsText) ? 2 : 0;
+      const overlapBonus =
+        hasDirectTopicOverlapPrepared(preparedRawQuery, entry.overlapQ) ||
+        hasDirectTopicOverlapPrepared(preparedRawQuery, entry.overlapBlob)
+          ? 8
+          : 0;
+      scored.push({
+        question: q.question,
+        description: q.description,
+        keywords: q.keywords,
+        answers: q.answers,
+        similarity: relevance + keywordBonus + overlapBonus
+      });
+    }
+    if (end < questions.length) {
+      await yieldToEventLoop();
+    }
+  }
+  return rankScoredSimilarQuestions(scored, rawQuery, topN);
 };
 
 export interface CategoryInfo {

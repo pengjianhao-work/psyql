@@ -26,12 +26,54 @@ export function extractChineseNGrams(text: string, minN = 2, maxN = 4): string[]
 }
 
 /** 查询与目标文本的关联度；问题标题权重高于答案正文 */
-export function computeTextRelevance(
-  query: string,
+/**
+ * 目标文本的预计算特征。n-gram 集合成员判断与「清洗串 includes + 短词集」精确等价：
+ * extractChineseNGrams 产出清洗串的全部 2-4 长度子串 + preprocessText 分词（小写、len>1），
+ * 查询侧 gram 长度恒为 2-4，故只有 len 2-4 的词可能命中词集，超长词不影响结果。
+ */
+export interface RelevanceTargetFeatures {
+  hasQuestion: boolean;
+  cleanedQuestion: string;
+  cleanedAnswer: string;
+  questionWords24: Set<string>;
+  answerWords24: Set<string>;
+  questionText: string;
+  answerText: string;
+  targetGramsUnionSize: number;
+}
+
+const stripToCjkAlnum = (text: string): string => text.replace(/[^\u4e00-\u9fa5a-z0-9]/gi, '');
+
+const extractWords24 = (text: string): Set<string> => {
+  const words = new Set<string>();
+  preprocessText(text)
+    .split(' ')
+    .filter((w) => w.length > 1 && w.length <= 4)
+    .forEach((w) => words.add(w));
+  return words;
+};
+
+export function buildRelevanceTargetFeatures(
   targetQuestion: string,
   targetAnswer?: string
-): number {
-  if (!query.trim() || !targetQuestion.trim()) {
+): RelevanceTargetFeatures {
+  const questionGrams = new Set(extractChineseNGrams(targetQuestion));
+  const answerGrams = targetAnswer ? new Set(extractChineseNGrams(targetAnswer)) : new Set<string>();
+  const targetGrams = new Set([...questionGrams, ...answerGrams]);
+  return {
+    hasQuestion: targetQuestion.trim().length > 0,
+    cleanedQuestion: stripToCjkAlnum(targetQuestion),
+    cleanedAnswer: targetAnswer ? stripToCjkAlnum(targetAnswer) : '',
+    questionWords24: extractWords24(targetQuestion),
+    answerWords24: targetAnswer ? extractWords24(targetAnswer) : new Set<string>(),
+    questionText: preprocessText(targetQuestion),
+    answerText: targetAnswer ? preprocessText(targetAnswer) : '',
+    targetGramsUnionSize: targetGrams.size
+  };
+}
+
+export function computeTextRelevanceWithFeatures(query: string, f: RelevanceTargetFeatures): number {
+  if (!query.trim() || !f.hasQuestion) {
     return 0;
   }
 
@@ -40,27 +82,26 @@ export function computeTextRelevance(
     return 0;
   }
 
-  const questionGrams = new Set(extractChineseNGrams(targetQuestion));
-  const answerGrams = targetAnswer ? new Set(extractChineseNGrams(targetAnswer)) : new Set<string>();
-  const questionText = preprocessText(targetQuestion);
-  const answerText = targetAnswer ? preprocessText(targetAnswer) : '';
+  const gramInQuestion = (gram: string): boolean =>
+    f.cleanedQuestion.includes(gram) || f.questionWords24.has(gram);
+  const gramInAnswer = (gram: string): boolean =>
+    f.cleanedAnswer.includes(gram) || f.answerWords24.has(gram);
 
   let overlapScore = 0;
   for (const gram of queryGrams) {
     if (gram.length < 2) continue;
-    if (questionGrams.has(gram) || questionText.includes(gram)) {
+    if (gramInQuestion(gram) || f.questionText.includes(gram)) {
       overlapScore += 4;
-    } else if (answerGrams.has(gram) || answerText.includes(gram)) {
+    } else if (gramInAnswer(gram) || f.answerText.includes(gram)) {
       overlapScore += 1;
     }
   }
 
-  const targetGrams = new Set([...questionGrams, ...answerGrams]);
   let intersection = 0;
   queryGrams.forEach((g) => {
-    if (targetGrams.has(g)) intersection++;
+    if (gramInQuestion(g) || gramInAnswer(g)) intersection++;
   });
-  const union = queryGrams.length + targetGrams.size - intersection;
+  const union = queryGrams.length + f.targetGramsUnionSize - intersection;
   const jaccard = union > 0 ? intersection / union : 0;
 
   const queryCore = query.replace(/[^\u4e00-\u9fa5]/g, '');
@@ -68,13 +109,21 @@ export function computeTextRelevance(
   for (let len = Math.min(queryCore.length, 10); len >= 2; len--) {
     for (let i = 0; i <= queryCore.length - len; i++) {
       const sub = queryCore.slice(i, i + len);
-      if (questionText.includes(sub)) {
+      if (f.questionText.includes(sub)) {
         phraseBonus = Math.max(phraseBonus, len * 1.5);
       }
     }
   }
 
   return overlapScore + jaccard * 6 + phraseBonus;
+}
+
+export function computeTextRelevance(
+  query: string,
+  targetQuestion: string,
+  targetAnswer?: string
+): number {
+  return computeTextRelevanceWithFeatures(query, buildRelevanceTargetFeatures(targetQuestion, targetAnswer));
 }
 
 const QUERY_EXPANSIONS: Array<{ pattern: RegExp; terms: string[] }> = [
