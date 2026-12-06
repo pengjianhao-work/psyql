@@ -50,6 +50,13 @@ TRAE 的工具确认弹窗对 git 命令常超时自动拒绝：
 - 确认缺失的步骤后，分步重试；一次 Shell 调用只放依赖链短的几步，降低超时概率。
 - 若连续重试仍被拒，给用户一段可直接粘贴的 PowerShell 命令块手动执行，并提示在弹窗点「允许」。
 
+### 已验证的经验（2026-12-06，提交 eb1e7385 时踩到）
+
+- 把 `git switch -c <branch>; git commit -m ... ; git log -1` 串在**一条** Shell 调用里 → 弹窗超时被整条拒绝，三件事一件都没做。
+- 拆成「单独 `git switch -c <branch>`」+「单独 `git commit ...`」两次调用 → 均一次通过。
+- 结论：`switch -c` 与 `commit` 这类各自需要一次确认的操作**不要合并到同一调用**；合并操作（`switch main`、`merge --ff-only`、`push`）同理，能拆就拆。
+- 回退后务必先查状态再重试，避免重复提交或重复建分支（分支已存在时 `switch -c` 会报错，改用 `switch <branch>`）。
+
 ## 5. PowerShell 噪声判定
 
 - 用 `npm.cmd` 不用 `npm`（`npm.ps1` 会被执行策略拦截）。
