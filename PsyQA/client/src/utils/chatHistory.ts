@@ -76,7 +76,9 @@ export function progressHistoryToMessages(
 
       timestamp: item.time,
 
-      report: item.report || item.summary
+      report: item.report || item.summary,
+
+      citations: item.citations
 
     });
 

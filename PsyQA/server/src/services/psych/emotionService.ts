@@ -1,4 +1,4 @@
-﻿import {
+import {
   isLikelyThirdPersonCrisisMention,
   isNegatedAt,
   normalizeConfidence,
@@ -111,7 +111,7 @@ function firstPersonHit(text: string, rules: Array<{ label: string; pattern: Reg
   return null;
 }
 
-const CRISIS_HOTLINE = '全国心理援助热线：400-161-9995';
+export const CRISIS_HOTLINE = '全国心理援助热线：400-161-9995';
 
 function scoreEmotionCategories(text: string): {
   scores: Record<EmotionType, number>;

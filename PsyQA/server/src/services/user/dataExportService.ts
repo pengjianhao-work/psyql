@@ -1,6 +1,7 @@
 import { getUserHistoryFromDb } from '../../db/historyStore';
 import { listMoodCheckins } from './moodCheckinService';
 import { listAllDiaries } from './diaryService';
+import { CONFIDENCE_LABEL, FACT_CATEGORY_LABEL, listUserFacts } from './userFactService';
 
 export interface UserDataExport {
   userId: string;
@@ -16,6 +17,15 @@ export interface UserDataExport {
   summaries: Array<{ time: string; summary: string }>;
   moodCheckins: Array<{ mood: string; note: string | null; createdAt: string }>;
   diaries: Array<{ date: string; content: string; updatedAt: string }>;
+  memoryFacts: Array<{
+    fact: string;
+    category: string;
+    confidence: string;
+    occurrences: number;
+    status: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
 }
 
 export function buildUserDataExport(userId: string): UserDataExport {
@@ -41,6 +51,15 @@ export function buildUserDataExport(userId: string): UserDataExport {
       date: d.date,
       content: d.content,
       updatedAt: d.updatedAt
+    })),
+    memoryFacts: listUserFacts(userId, { includeArchived: true }).map((f) => ({
+      fact: f.fact,
+      category: f.category,
+      confidence: f.confidence,
+      occurrences: f.occurrences,
+      status: f.status,
+      createdAt: f.createdAt,
+      updatedAt: f.updatedAt
     }))
   };
 }
@@ -69,6 +88,17 @@ export function exportToMarkdown(data: UserDataExport): string {
     for (const d of data.diaries) {
       lines.push(`### ${d.date}`, '', d.content, '');
     }
+  }
+  if (data.memoryFacts.length) {
+    lines.push('## 记忆事实（L2）', '');
+    for (const f of data.memoryFacts) {
+      const categoryLabel = FACT_CATEGORY_LABEL[f.category as keyof typeof FACT_CATEGORY_LABEL] ?? f.category;
+      const confidenceLabel = CONFIDENCE_LABEL[f.confidence as keyof typeof CONFIDENCE_LABEL] ?? f.confidence;
+      lines.push(
+        `- [${categoryLabel}] ${f.fact}（${confidenceLabel}，印证 ${f.occurrences} 次${f.status !== 'active' ? '，已归档' : ''}）`
+      );
+    }
+    lines.push('');
   }
   return lines.join('\n');
 }

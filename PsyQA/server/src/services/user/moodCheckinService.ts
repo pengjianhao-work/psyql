@@ -11,13 +11,27 @@ export interface MoodCheckin {
 const MAX_MOOD_LEN = 20;
 const MAX_NOTE_LEN = 200;
 
-export function addMoodCheckin(userId: string, mood: string, note?: string): MoodCheckin {
+export function addMoodCheckin(userId: string, mood: string, note?: string, date?: string): MoodCheckin {
   const cleanMood = mood.trim().slice(0, MAX_MOOD_LEN);
   if (!cleanMood) {
     throw new Error('mood 不能为空');
   }
   const cleanNote = note?.trim().slice(0, MAX_NOTE_LEN) || null;
-  const createdAt = new Date().toISOString();
+  let createdAt = new Date().toISOString();
+  if (date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error('date 格式需为 YYYY-MM-DD');
+    }
+    const todayLocal = new Date();
+    const mm = String(todayLocal.getMonth() + 1).padStart(2, '0');
+    const dd = String(todayLocal.getDate()).padStart(2, '0');
+    const todayStr = `${todayLocal.getFullYear()}-${mm}-${dd}`;
+    if (date > todayStr) {
+      throw new Error('不能给未来的日子打卡');
+    }
+    // 回填统一落在当日正午 UTC，避免时区边界把日期挤到前一天
+    createdAt = `${date}T12:00:00.000Z`;
+  }
   const result = getDb()
     .prepare('INSERT INTO mood_checkins(user_id, mood, note, created_at) VALUES(?, ?, ?, ?)')
     .run(userId, cleanMood, cleanNote, createdAt);
@@ -46,7 +60,7 @@ export function listMoodCheckins(userId: string, limit = 30): MoodCheckin[] {
 }
 
 /** 心情词 → 效价：打卡卡片的固定选项 + 常见同义词，未知词按中性 0 处理。 */
-const MOOD_VALENCE: Record<string, number> = {
+export const MOOD_VALENCE: Record<string, number> = {
   还不错: 2, 开心: 2, 好: 2, 愉快: 2,
   一般: 1, 还行: 1, 平静: 1, 没事: 1,
   有点累: 0, 累: 0, 疲惫: 0, 中性: 0,

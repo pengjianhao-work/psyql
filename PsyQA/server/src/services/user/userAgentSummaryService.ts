@@ -10,6 +10,27 @@ import {
 } from '../../db/userAgentStore';
 import { callLlmGenerate } from '../llm/llmClient';
 import { resolveAgentPhase } from './userMemoryService';
+import { getMemoryControl, getMemoryOverride, isMemorySourcePaused } from '../../db/memoryControlStore';
+
+interface DialogRow {
+  dialogTime: string;
+  userText: string;
+  botText: string;
+  summary: string;
+  psychJson: string | null;
+}
+
+function governedRows(userId: string, rows: DialogRow[]): DialogRow[] {
+  // 精确失效：只排除被删除/暂停的来源、替换被纠正的来源；其余行保留完整心理数据。
+  return rows.flatMap((row) => {
+    const override = getMemoryOverride(userId, `dialog:${row.dialogTime}`);
+    if (override?.status === 'deleted' || isMemorySourcePaused(userId, row.dialogTime)) return [];
+    if (override?.status === 'edited') {
+      return [{ ...row, userText: override.content ?? row.userText, botText: '', summary: '', psychJson: null }];
+    }
+    return [row];
+  });
+}
 
 function monthKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -86,12 +107,14 @@ export async function summarizeUserMonth(
   targetMonth?: string
 ): Promise<{ userId: string; month: string; summary: string; skipped?: boolean }> {
   const month = targetMonth || previousMonthKey();
+  const control = getMemoryControl(userId);
+  if (control.paused) return { userId, month, summary: '', skipped: true };
   const profile = ensureUserAgentProfile(userId);
   if (profile.monthlySummariesJson.some((m) => m.month === month)) {
     return { userId, month, summary: '', skipped: true };
   }
 
-  const rows = getDbDialogsForMonth(userId, month);
+  const rows = governedRows(userId, getDbDialogsForMonth(userId, month));
   if (!rows.length) {
     return { userId, month, summary: '', skipped: true };
   }
@@ -110,6 +133,10 @@ ${digest}`;
 
   const raw = await callLlmGenerate(prompt, { temperature: 0.3, maxTokens: 512, timeoutMs: 120000 });
   if (!raw?.trim()) {
+    return { userId, month, summary: '', skipped: true };
+  }
+  // LLM 期间若记忆被变更或暂停，丢弃本次结果，避免把旧来源写回画像。
+  if (getMemoryControl(userId).revision !== control.revision || getMemoryControl(userId).paused) {
     return { userId, month, summary: '', skipped: true };
   }
 
@@ -182,12 +209,15 @@ export async function generateUserAnnualReport(
   targetYear?: string
 ): Promise<{ userId: string; year: string; report: string; skipped?: boolean }> {
   const year = targetYear || previousYearKey();
+  const control = getMemoryControl(userId);
+  if (control.paused) return { userId, year, report: '', skipped: true };
   const profile = ensureUserAgentProfile(userId);
   if (profile.annualReportsJson.some((r) => r.year === year)) {
     return { userId, year, report: '', skipped: true };
   }
 
-  const rows = getDialogsForYear(userId, year);
+  const rows = governedRows(userId, getDialogsForYear(userId, year));
+  // 月度摘要已是来源级精确（受影响月份在记忆变更时被剔除），直接使用保留部分。
   const monthlyInYear = profile.monthlySummariesJson.filter((m) => m.month.startsWith(`${year}-`));
   if (!rows.length && !monthlyInYear.length) {
     return { userId, year, report: '', skipped: true };
@@ -212,6 +242,10 @@ ${digest || '（无对话）'}`;
 
   const raw = await callLlmGenerate(prompt, { temperature: 0.35, maxTokens: 900, timeoutMs: 180000 });
   if (!raw?.trim()) {
+    return { userId, year, report: '', skipped: true };
+  }
+  // LLM 期间若记忆被变更或暂停，丢弃本次结果，避免把旧来源写回画像。
+  if (getMemoryControl(userId).revision !== control.revision || getMemoryControl(userId).paused) {
     return { userId, year, report: '', skipped: true };
   }
 

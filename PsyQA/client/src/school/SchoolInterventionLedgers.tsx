@@ -48,7 +48,21 @@ export const SchoolInterventionLedgers: React.FC = () => {
         </div>
       )}
       {error && <p>{error}</p>}
-      {records.length === 0 && <p className="muted">暂无干预台账</p>}
+      {records.length === 0 && (
+        <div className="school-ledger-empty">
+          <svg viewBox="0 0 120 100" width="88" height="74" aria-hidden="true">
+            <ellipse cx="60" cy="88" rx="30" ry="7" fill="rgba(126,163,140,0.2)" />
+            <path d="M60 86 Q58 60 60 44" stroke="#7ea38c" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+            <path d="M60 62 Q44 58 40 44 Q56 46 60 62 Z" fill="rgba(126,163,140,0.5)" />
+            <path d="M60 52 Q74 48 78 34 Q62 36 60 52 Z" fill="rgba(126,163,140,0.65)" />
+            <circle cx="60" cy="38" r="5" fill="#d4a44c" opacity="0.7" />
+          </svg>
+          <p className="school-ledger-empty-title">暂无高危个案需要即时跟进</p>
+          <p className="school-ledger-empty-text">
+            当学生被标记为「高危」或触发危机预警时，这里将显示待办干预和跟进任务。
+          </p>
+        </div>
+      )}
       <ul className="school-ledger-list">
         {records.map((r) => (
           <li key={r.id} className={`school-ledger-card tier-${r.tier}`}>

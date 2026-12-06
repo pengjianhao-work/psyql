@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { GroupedHistoryItem, QuestionResponse, UserProgress, VideoItem } from '../types';
+import { AgentPersona, BottlePickResult, BottleThrowResult, GroupedHistoryItem, JournalEntry, MyBottle, PickedBottle, QuestionResponse, UserProgress, VideoItem } from '../types';
 
 const API_BASE_URL = '/api/questions';
 const API_TIMEOUT = 30000;
@@ -112,7 +112,7 @@ function shouldTryDirectBackend(error: unknown): boolean {
 }
 
 /** 开发环境：代理失败时自动直连 3001（与 /health 回退一致） */
-function attachBackendFallback(client: ReturnType<typeof axios.create>, apiPrefix: string): void {
+export function attachBackendFallback(client: ReturnType<typeof axios.create>, apiPrefix: string): void {
   client.interceptors.response.use(
     (response) => response,
     async (error) => {
@@ -162,7 +162,7 @@ export async function fetchRuntimeHealth(): Promise<RuntimeHealth> {
   }
 }
 
-export type UserRole = 'student' | 'counselor' | 'admin';
+export type UserRole = 'student' | 'counselor' | 'admin' | 'teacher';
 
 export type StudentGender = 'male' | 'female' | 'other' | 'prefer_not_say';
 
@@ -351,13 +351,321 @@ export async function fetchCollegeOptions(): Promise<{ colleges: CollegeOption[]
 export const askQuestion = async (
   question: string,
   description?: string,
-  userId?: string
+  userId?: string,
+  mode?: import('../types').CounselMode
 ): Promise<QuestionResponse & { portraitPending?: boolean }> => {
-  const body: { question: string; description?: string; userId?: string } = { question, description };
+  const body: { question: string; description?: string; userId?: string; mode?: import('../types').CounselMode } = { question, description };
   if (userId) body.userId = userId;
+  if (mode) body.mode = mode;
   const response = await api.post('/ask', body, { timeout: ASK_TIMEOUT });
   return response.data;
 };
+
+/** 学生端 Wiki 主题页详情（仅已发布页） */
+export interface MemoryCenterItem {
+  id: string;
+  kind: 'dialog' | 'fact';
+  sourceDate: string;
+  categories: string[];
+  archived: boolean;
+  status: 'stored' | 'edited';
+  sensitivity: 'normal' | 'sensitive';
+  /** 不泄露正文的主题提示；敏感记忆为空串，前端渲染通用遮罩。 */
+  topicHint: string;
+  revealRequiresConfirm: boolean;
+  updatedAt: string;
+  cleanupPending: boolean;
+}
+
+export interface MemoryCenterWiki {
+  slug: string; title: string; summary: string; category: string; updatedAt: string;
+}
+
+export interface StudentMemoryCenterData {
+  managementAvailable: boolean;
+  settings: { paused: boolean; revision: number; portraitState: 'dirty' | 'ready' };
+  memories: MemoryCenterItem[];
+  pendingCleanup: Array<{ id: string; status: 'edited' | 'deleted' }>;
+  wikis: MemoryCenterWiki[];
+  wikiTotal: number;
+}
+
+export async function fetchStudentMemoryCenter(userId: string): Promise<StudentMemoryCenterData> {
+  const { data } = await api.get('/memory-center', { params: { userId } });
+  return data;
+}
+
+export interface MemoryCenterFact {
+  id: string; statement: string; category: string;
+  status: 'pending_confirm' | 'active' | 'muted' | 'superseded' | 'deleted' | 'expired';
+  sensitivity: 'normal' | 'sensitive'; author: 'system' | 'user';
+  confidence: number; sourceRefs: string[];
+  validFrom: string; validTo?: string; supersededBy?: string;
+  revision: number; createdAt: string; updatedAt: string;
+}
+
+export interface MemoryCenterEvent {
+  id: string; title: string; summary: string; startDate: string; endDate?: string;
+  timePrecision: 'day' | 'month' | 'season' | 'unknown';
+  themes: string[]; people?: string[]; sourceRefs: string[];
+  status: 'draft' | 'confirmed' | 'hidden' | 'orphaned' | 'deleted';
+  author: 'system' | 'user'; sensitivity: 'normal' | 'sensitive';
+  includedInAnswer: boolean; revision: number; createdAt: string; updatedAt: string;
+}
+
+export interface MemoryCenterPortrait {
+  version: number; status: 'ready' | 'dirty' | 'recomputing' | 'failed';
+  triggerReason?: string; dirtyDimensions: string[];
+  dimensions: Array<{ key: string; summary: string; derivedFrom: string[]; confidence: number; updatedAt: string }>;
+}
+
+export interface MemoryCenterThemePage {
+  id: string;
+  userId: string;
+  title: string;
+  kind: 'theme' | 'person' | 'period';
+  status: 'draft' | 'confirmed' | 'hidden';
+  displaySummary: string;
+  eventRefs: string[];
+  factRefs: string[];
+  sensitivity: 'normal' | 'sensitive';
+  revision: number;
+}
+
+export interface MemoryCenterDialogItem extends MemoryCenterItem {
+  linkedFacts?: number;
+  linkedEvents?: number;
+}
+
+export interface StudentMemoryCenterDataV2 {
+  managementAvailable: boolean;
+  settings: { paused: boolean; revision: number; portraitState: 'dirty' | 'ready' };
+  portrait: MemoryCenterPortrait | null;
+  facts: MemoryCenterFact[];
+  events: MemoryCenterEvent[];
+  themePages: MemoryCenterThemePage[];
+  dialogs: MemoryCenterDialogItem[];
+  wikis: MemoryCenterWiki[];
+  wikiTotal: number;
+  pendingCleanup: Array<{ id: string; status: 'edited' | 'deleted' }>;
+}
+
+export async function fetchStudentMemoryCenterV2(userId: string): Promise<StudentMemoryCenterDataV2> {
+  const { data } = await api.get('/memory-center/v2', { params: { userId } });
+  return data;
+}
+
+export async function revealStudentMemory(userId: string, id: string): Promise<{ displayText: string; revision: number }> {
+  const { data } = await api.post('/memory-center/reveal', { userId, id, confirmed: true });
+  return data;
+}
+
+export async function correctStudentMemory(userId: string, id: string, displayText: string, revision: number) {
+  const { data } = await api.patch('/memory-center/items', { userId, id, displayText, revision });
+  return data as { cleanupPending: boolean; revision: number };
+}
+
+export async function removeStudentMemory(userId: string, id: string, revision: number) {
+  const { data } = await api.delete('/memory-center/items', { data: { userId, id, revision } });
+  return data as { cleanupPending: boolean; revision: number };
+}
+
+export async function pauseStudentMemory(userId: string, paused: boolean, revision: number): Promise<void> {
+  await api.post('/memory-center/pause', { userId, paused, revision });
+}
+
+export async function cleanupStudentMemory(userId: string, id: string): Promise<{ complete: boolean }> {
+  const { data } = await api.post('/memory-center/cleanup', { userId, id });
+  return data;
+}
+
+export async function fetchPublishedWikiPage(slug: string, userId?: string, version?: number): Promise<import('../types').WikiPageDetail> {
+  const params: Record<string, unknown> = {};
+  if (userId) params.userId = userId;
+  if (version !== undefined) params.version = version;
+  const { data } = await api.get(`/wiki/${encodeURIComponent(slug)}`, { params: Object.keys(params).length ? params : undefined });
+  return data;
+}
+
+// ---- M2/M3/M4 学生端记忆中心操作 ----
+
+export async function createStudentFact(userId: string, payload: { fact: string; category: string; sourceRefs?: string[] }) {
+  const { data } = await api.post('/memory-center/facts', { userId, ...payload });
+  return data as MemoryCenterFact;
+}
+
+export async function supersedeStudentFact(userId: string, id: string, payload: { fact: string; category?: string }) {
+  const { data } = await api.patch(`/memory-center/facts/${encodeURIComponent(id)}`, { userId, ...payload });
+  return data;
+}
+
+export async function confirmStudentFact(userId: string, id: string) {
+  const { data } = await api.post(`/memory-center/facts/${encodeURIComponent(id)}/confirm`, { userId });
+  return data as MemoryCenterFact;
+}
+
+export async function muteStudentFact(userId: string, id: string) {
+  const { data } = await api.post(`/memory-center/facts/${encodeURIComponent(id)}/mute`, { userId });
+  return data as MemoryCenterFact;
+}
+
+export async function deleteStudentFactV2(userId: string, id: string) {
+  const { data } = await api.delete(`/memory-center/facts/${encodeURIComponent(id)}`, { data: { userId } });
+  return data as { ok: boolean };
+}
+
+export interface StudentEventDraft {
+  title: string;
+  summary: string;
+  startDate: string;
+  endDate?: string;
+  timePrecision: 'day' | 'month' | 'season' | 'unknown';
+  themes?: string[];
+  people?: string[];
+  sensitivity?: 'normal' | 'sensitive';
+}
+
+export async function createStudentEvent(userId: string, payload: StudentEventDraft) {
+  const { data } = await api.post('/memory-center/events', { userId, ...payload });
+  return data as MemoryCenterEvent;
+}
+
+export async function patchStudentEvent(userId: string, id: string, payload: Partial<StudentEventDraft & { status: string; includedInAnswer: boolean }>) {
+  const { data } = await api.patch(`/memory-center/events/${encodeURIComponent(id)}`, { userId, ...payload });
+  return data as MemoryCenterEvent;
+}
+
+export async function confirmStudentEvent(userId: string, id: string) {
+  const { data } = await api.post(`/memory-center/events/${encodeURIComponent(id)}/confirm`, { userId });
+  return data as MemoryCenterEvent;
+}
+
+export async function excludeStudentEvent(userId: string, id: string) {
+  const { data } = await api.post(`/memory-center/events/${encodeURIComponent(id)}/exclude`, { userId });
+  return data as MemoryCenterEvent;
+}
+
+export async function deleteStudentEvent(userId: string, id: string, factIds?: string[]) {
+  const { data } = await api.delete(`/memory-center/events/${encodeURIComponent(id)}`, { data: { userId, factIds } });
+  return data as { ok: boolean; deletedFacts: number };
+}
+
+export async function recomputeStudentPortrait(userId: string) {
+  const { data } = await api.post('/memory-center/recompute', { userId });
+  return data as { portrait: MemoryCenterPortrait };
+}
+
+export async function projectStudentThemePages(userId: string) {
+  const { data } = await api.post('/memory-center/theme-pages', { userId });
+  return data as { themePages: MemoryCenterThemePage[] } | MemoryCenterThemePage;
+}
+
+export async function patchStudentThemePage(userId: string, id: string, payload: { title?: string; displaySummary?: string; status?: string; eventRefs?: string[]; factRefs?: string[] }) {
+  const { data } = await api.patch(`/memory-center/theme-pages/${encodeURIComponent(id)}`, { userId, ...payload });
+  return data as MemoryCenterThemePage;
+}
+
+export async function confirmStudentThemePage(userId: string, id: string) {
+  const { data } = await api.post(`/memory-center/theme-pages/${encodeURIComponent(id)}/confirm`, { userId });
+  return data as MemoryCenterThemePage;
+}
+
+export async function hideStudentThemePage(userId: string, id: string) {
+  const { data } = await api.post(`/memory-center/theme-pages/${encodeURIComponent(id)}/hide`, { userId });
+  return data as MemoryCenterThemePage;
+}
+
+export async function deleteStudentThemePage(userId: string, id: string) {
+  const { data } = await api.delete(`/memory-center/theme-pages/${encodeURIComponent(id)}`, { data: { userId } });
+  return data as { ok: boolean };
+}
+
+export async function submitWikiFeedback(slug: string, payload: { userId?: string; helpful: boolean; comment?: string; version?: number }) {
+  const { data } = await api.post(`/wiki/${encodeURIComponent(slug)}/feedback`, payload);
+  return data as { ok: boolean; id?: string };
+}
+
+// ---- M5 管理端 Wiki 版本 / 审核 / 反馈 ----
+
+export interface WikiVersionEntry {
+  id: string;
+  pageId: string;
+  version: number;
+  title: string;
+  category: string;
+  summary: string;
+  sections: Array<{ sectionId: string; heading: string; body: string }>;
+  relatedQuestions: string[];
+  sources: Array<{ sourceId: string; kind: 'professional' | 'institutional' | 'editorial' | 'peer_material'; title: string; url?: string; quote?: string }>;
+  status: 'draft' | 'in_review' | 'published' | 'deprecated';
+  reviewerId?: string;
+  reviewedAt?: string;
+  publishedAt?: string;
+  contentHash: string;
+  publishScope?: string;
+  expiresAt?: string;
+  createdAt: string;
+}
+
+export interface WikiReviewQueue {
+  pending: Array<{
+    pageId: string; version: number; title: string; status: string;
+    publishScope?: string; expiresAt?: string; expired: boolean; sourceCount: number; createdAt: string;
+  }>;
+  sourceCoverage: { published: number; withSources: number; ratio: number };
+  openFeedback: number;
+}
+
+export interface WikiFeedbackEntry {
+  id: string;
+  pageId: string;
+  version: number;
+  userId: string;
+  helpful: boolean;
+  comment: string;
+  status: string;
+  createdAt: string;
+}
+
+export async function fetchAdminWikiReviewQueue(): Promise<WikiReviewQueue> {
+  const { data } = await api.get('/admin/wiki/review-queue');
+  return data;
+}
+
+export async function fetchAdminWikiVersions(slug: string): Promise<{ versions: WikiVersionEntry[] }> {
+  const { data } = await api.get(`/admin/wiki/${encodeURIComponent(slug)}/versions`);
+  return data;
+}
+
+export async function createAdminWikiDraft(slug: string, payload: {
+  title: string; category?: string; summary?: string;
+  sections: Array<{ heading: string; body: string }>;
+  relatedQuestions?: string[];
+  sources?: Array<{ sourceId: string; kind?: string; title: string; url?: string; quote?: string }>;
+  status?: 'draft' | 'in_review';
+}): Promise<{ version: number; quality: { ok: boolean; issues: string[] } }> {
+  const { data } = await api.post(`/admin/wiki/${encodeURIComponent(slug)}/versions`, payload);
+  return data;
+}
+
+export async function transitionAdminWikiVersion(slug: string, version: number, payload: { status: 'in_review' | 'published' | 'deprecated'; publishScope?: string; expiresAt?: string }) {
+  const { data } = await api.post(`/admin/wiki/${encodeURIComponent(slug)}/versions/${version}/transition`, payload);
+  return data as WikiVersionEntry;
+}
+
+export async function rollbackAdminWikiVersion(slug: string, version: number) {
+  const { data } = await api.post(`/admin/wiki/${encodeURIComponent(slug)}/versions/${version}/rollback`, {});
+  return data as WikiVersionEntry;
+}
+
+export async function fetchAdminWikiFeedback(status?: string): Promise<{ feedback: WikiFeedbackEntry[] }> {
+  const { data } = await api.get('/admin/wiki/feedback', { params: status ? { status } : undefined });
+  return data;
+}
+
+export async function resolveAdminWikiFeedback(id: string): Promise<void> {
+  await api.patch(`/admin/wiki/feedback/${encodeURIComponent(id)}`, {});
+}
 
 /** SSE 流式咨询（智谱/Ollama 逐字输出 + ReAct 步骤） */
 export async function askQuestionStream(
@@ -372,7 +680,7 @@ export async function askQuestionStream(
     onDone: (payload: QuestionResponse & { portraitPending?: boolean }) => void;
     onError: (message: string, code?: string) => void;
   },
-  options?: { signal?: AbortSignal; conversationId?: string; sceneId?: string }
+  options?: { signal?: AbortSignal; conversationId?: string; sceneId?: string; mode?: import('../types').CounselMode }
 ): Promise<{ aborted: boolean }> {
   const token = getAuthToken();
   let res: Response;
@@ -391,7 +699,8 @@ export async function askQuestionStream(
         description,
         ...(userId ? { userId } : {}),
         ...(options?.conversationId ? { conversationId: options.conversationId } : {}),
-        ...(options?.sceneId ? { sceneId: options.sceneId } : {})
+        ...(options?.sceneId ? { sceneId: options.sceneId } : {}),
+        ...(options?.mode ? { mode: options.mode } : {})
       })
     });
   } catch (err) {
@@ -691,6 +1000,7 @@ export interface UserStaticProfile {
   familyBackground?: string;
   majorLifeEvents?: string[];
   notes?: string;
+  persona?: AgentPersona;
 }
 
 export interface InterventionProfile {
@@ -1058,6 +1368,42 @@ export async function fetchSchoolDashboard(): Promise<SchoolDashboardStats> {
   return data;
 }
 
+export interface SchoolWeatherTrendPoint {
+  day: string;
+  count: number;
+  avgMoodScore?: number;
+}
+
+export interface SchoolWeatherGroup {
+  groupKey: string;
+  label: string;
+  activeUsers: number;
+  kOk: boolean;
+  moodDistribution: Record<string, number>;
+  trend7d: SchoolWeatherTrendPoint[];
+  alerts: { pending: number; total30d: number };
+}
+
+export interface SchoolWeather {
+  scope: string;
+  generatedAt: string;
+  groups: SchoolWeatherGroup[];
+  mergedSmallGroups?: SchoolWeatherGroup;
+  total: {
+    activeUsers: number;
+    checkins7d: number;
+    checkins30d: number;
+    alertsPending: number;
+    alerts30d: number;
+  };
+}
+
+/** 情绪气象：仅院系级聚合数据（k-匿名抑制小样本院系） */
+export async function fetchSchoolWeather(): Promise<SchoolWeather> {
+  const { data } = await schoolApi.get('/weather');
+  return data;
+}
+
 export async function fetchSchoolStudents(): Promise<{ students: SchoolStudentItem[] }> {
   const { data } = await schoolApi.get('/students');
   return data;
@@ -1317,6 +1663,56 @@ export async function patchMemoryTag(
   await api.patch('/memory-tag', { userId, dialogTime, ...patch });
 }
 
+export type UserFactCategory =
+  | 'emotion'
+  | 'relationship'
+  | 'academic'
+  | 'habit'
+  | 'preference'
+  | 'context';
+
+export interface UserFact {
+  id: string;
+  fact: string;
+  category: UserFactCategory;
+  confidence: 'low' | 'medium' | 'high';
+  occurrences: number;
+  sourceDialogTimes: string[];
+  status: 'active' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryFactsResponse {
+  facts: UserFact[];
+  distill: { lastDistillAt?: string; distilledCount: number; totalFacts: number };
+}
+
+export async function getMemoryFacts(userId: string, includeArchived = false): Promise<MemoryFactsResponse> {
+  const { data } = await api.get('/memory-facts', {
+    params: { userId, includeArchived: includeArchived ? 1 : undefined }
+  });
+  return data;
+}
+
+export async function patchMemoryFact(
+  userId: string,
+  factId: string,
+  patch: { fact?: string; status?: 'active' | 'archived' }
+): Promise<{ fact: UserFact }> {
+  const { data } = await api.patch('/memory-fact', { userId, factId, ...patch });
+  return data;
+}
+
+export async function deleteMemoryFact(userId: string, factId: string): Promise<void> {
+  await api.post('/memory-fact/delete', { userId, factId });
+}
+
+export async function distillMemoryFacts(userId: string): Promise<{ touched: number; facts: UserFact[] }> {
+  const { data } = await api.post('/memory-facts/distill', { userId });
+  return data;
+}
+
 export interface HeatmapCell {
   orgId: string;
   className: string;
@@ -1414,9 +1810,10 @@ export interface MoodCheckin {
 export async function submitMoodCheckin(
   userId: string,
   mood: string,
-  note?: string
+  note?: string,
+  date?: string
 ): Promise<{ checkin: MoodCheckin }> {
-  const { data } = await api.post('/mood-checkin', { userId, mood, note });
+  const { data } = await api.post('/mood-checkin', { userId, mood, note, date });
   return data;
 }
 
@@ -1446,6 +1843,145 @@ export async function saveDiaryEntry(
   content: string
 ): Promise<{ entry: DiaryEntry | null }> {
   const { data } = await api.post('/diary-entry', { userId, date, content });
+  return data;
+}
+
+export type WellnessTaskKind = 'mood' | 'training' | 'custom';
+
+export interface WellnessTask {
+  id: number;
+  title: string;
+  kind: WellnessTaskKind;
+  kindLabel?: string;
+  doneDates: string[];
+  createdAt: string;
+}
+
+export interface TaskBoardPayload {
+  tasks: WellnessTask[];
+  stats: {
+    today: string;
+    doneToday: number;
+    totalActive: number;
+    streakDays: number;
+    week: Array<{ date: string; done: boolean }>;
+  };
+}
+
+export async function fetchTaskBoard(userId: string): Promise<TaskBoardPayload> {
+  const { data } = await api.get('/task-board', { params: { userId } });
+  return data;
+}
+
+export async function addTaskBoardTask(
+  userId: string,
+  title: string,
+  kind: WellnessTaskKind = 'custom'
+): Promise<{ task: WellnessTask }> {
+  const { data } = await api.post('/task-board/tasks', { userId, title, kind });
+  return data;
+}
+
+export async function toggleTaskBoardTask(userId: string, taskId: number): Promise<{ task: WellnessTask }> {
+  const { data } = await api.post('/task-board/toggle', { userId, taskId });
+  return data;
+}
+
+export async function deleteTaskBoardTask(userId: string, taskId: number): Promise<void> {
+  await api.post('/task-board/tasks/delete', { userId, taskId });
+}
+
+export type { JournalEntry };
+
+export interface JournalPatch {
+  title?: string;
+  body?: string;
+  moodTag?: string | null;
+}
+
+export async function fetchJournals(userId: string, limit = 50): Promise<{ journals: JournalEntry[] }> {
+  const { data } = await api.get('/journals', { params: { userId, limit } });
+  return data;
+}
+
+export async function createJournal(
+  userId: string,
+  input: { title?: string; body: string; moodTag?: string | null }
+): Promise<{ journal: JournalEntry }> {
+  const { data } = await api.post('/journals', { userId, ...input });
+  return data;
+}
+
+export async function updateJournal(
+  userId: string,
+  journalId: number,
+  patch: JournalPatch
+): Promise<{ journal: JournalEntry }> {
+  const { data } = await api.patch('/journal', { userId, journalId, ...patch });
+  return data;
+}
+
+export async function deleteJournal(userId: string, journalId: number): Promise<void> {
+  await api.post('/journal/delete', { userId, journalId });
+}
+
+export type { BottlePickResult, BottleThrowResult, MyBottle, PickedBottle };
+
+export async function throwBottle(
+  userId: string,
+  input: { body: string; moodTag?: string | null }
+): Promise<BottleThrowResult> {
+  const { data } = await api.post('/bottle/throw', { userId, ...input });
+  return data;
+}
+
+export async function pickBottle(userId: string): Promise<BottlePickResult> {
+  const { data } = await api.post('/bottle/pick', { userId });
+  return data;
+}
+
+export async function fetchMyBottles(userId: string): Promise<MyBottle[]> {
+  const { data } = await api.get('/bottle/mine', { params: { userId } });
+  return data.bottles ?? [];
+}
+
+export interface PlazaBottle {
+  id: number;
+  body: string;
+  mood_tag: string | null;
+  created_at: string;
+  response_count: number;
+}
+
+export interface BottleResponseView {
+  body: string;
+  created_at: string;
+}
+
+export type BottleRespondResult =
+  | { ok: true; intercepted: false; responseCount: number }
+  | { ok: true; intercepted: true; care: { message: string; hotline: string } }
+  | { ok: false; reason: 'rate_limited' | 'contact_info' | 'not_found' };
+
+export async function fetchBottlePlaza(userId: string): Promise<PlazaBottle[]> {
+  const { data } = await api.get('/bottle/plaza', { params: { userId } });
+  return data.bottles ?? [];
+}
+
+export async function fetchBottleResponses(
+  userId: string,
+  bottleId: number
+): Promise<BottleResponseView[]> {
+  const { data } = await api.get(`/bottle/${bottleId}/responses`, { params: { userId } });
+  return data.responses ?? [];
+}
+
+export async function respondToBottle(
+  userId: string,
+  bottleId: number,
+  body: string
+): Promise<BottleRespondResult> {
+  const { data } = await api.post(`/bottle/${bottleId}/respond`, { userId, body });
   return data;
 }
 

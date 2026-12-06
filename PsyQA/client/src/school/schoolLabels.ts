@@ -41,3 +41,27 @@ export function stressLevelClass(value: number): string {
   if (value >= 50) return 'stress-medium';
   return 'stress-low';
 }
+
+export const PROBLEM_LABELS: Record<string, string> = {
+  academic_stress: '学业压力',
+  interpersonal: '人际关系',
+  family: '家庭关系',
+  romantic: '恋爱关系',
+  career: '职业未来',
+  career_future: '职业未来',
+  academic: '学业压力',
+  academic_pressure: '学业压力',
+  family_relations: '家庭关系',
+  emotion: '情绪调节',
+  emotion_regulation: '情绪调节',
+  self_identity: '自我认同',
+  body_image: '身体意象',
+  addiction: '成瘾问题',
+  trauma: '创伤经历',
+  other: '其他'
+};
+
+export function formatProblem(value?: string | null): string {
+  if (!value) return '—';
+  return PROBLEM_LABELS[value] ?? value;
+}

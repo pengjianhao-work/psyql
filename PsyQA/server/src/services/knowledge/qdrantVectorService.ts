@@ -404,6 +404,13 @@ export async function deleteUserQdrantMemory(userId: string): Promise<boolean> {
   return deleteUserPoints({ must: [{ key: 'userId', match: { value: userId } }] });
 }
 
+export async function deleteUserQdrantDialog(userId: string, dialogTime: string): Promise<boolean> {
+  return deleteUserPoints({ must: [
+    { key: 'userId', match: { value: userId } },
+    { key: 'dialogTime', match: { value: dialogTime } }
+  ] });
+}
+
 export async function deleteUserQdrantVectors(userId: string, docIds: string[]): Promise<boolean> {
   if (!docIds.length) return false;
   return deleteUserPoints({

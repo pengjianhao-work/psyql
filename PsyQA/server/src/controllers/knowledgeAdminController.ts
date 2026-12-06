@@ -14,7 +14,17 @@ import {
   KnowledgeCategoryFilter
 } from '../services/knowledge/knowledgeCatalogService';
 import { countWikiPages, getWikiPage, listWikiPages, updateWikiStatus } from '../services/wiki/wikiStore';
+import {
+  createDraftVersion,
+  getWikiAdminReviewQueue,
+  listWikiFeedback,
+  listWikiVersions,
+  resolveWikiFeedback,
+  rollbackWikiVersion,
+  transitionWikiVersion
+} from '../services/wiki/wikiVersionService';
 import { WikiStatus } from '../services/wiki/wikiTypes';
+import { markWikiCitations } from '../db/historyStore';
 
 export const getKnowledgeItems = (req: AuthRequest, res: Response): void => {
   const category = (req.query.category as KnowledgeCategoryFilter) || 'all';
@@ -116,6 +126,12 @@ export const patchWikiPageStatus = (req: AuthRequest, res: Response): void => {
     res.status(404).json({ error: 'wiki 页不存在' });
     return;
   }
+  try {
+    if (status === 'archived') markWikiCitations(String(req.params.slug), 'deprecated');
+    else if (status === 'published') markWikiCitations(String(req.params.slug), 'updated');
+  } catch {
+    /* citation 失效标记尽力而为 */
+  }
   res.json({ ok: true, slug: req.params.slug, status });
 };
 
@@ -176,6 +192,81 @@ export const postWikiRebuild = (req: AuthRequest, res: Response): void => {
     wikiBuildState.summary = err instanceof Error ? err.message : '重建启动失败';
     res.status(500).json({ error: wikiBuildState.summary, build: wikiBuildState });
   }
+};
+
+// ── M5 Wiki 版本化审核端 ────────────────────────────────────────
+
+export const getWikiReviewQueue = (_req: AuthRequest, res: Response): void => {
+  res.json(getWikiAdminReviewQueue());
+};
+
+export const getWikiFeedbackList = (req: AuthRequest, res: Response): void => {
+  const status = req.query.status ? String(req.query.status) : undefined;
+  res.json({ feedback: listWikiFeedback(status) });
+};
+
+export const patchWikiFeedback = (req: AuthRequest, res: Response): void => {
+  if (!resolveWikiFeedback(String(req.params.id || ''))) {
+    res.status(404).json({ error: '反馈不存在' });
+    return;
+  }
+  res.json({ ok: true });
+};
+
+export const getWikiVersions = (req: AuthRequest, res: Response): void => {
+  res.json({ versions: listWikiVersions(String(req.params.slug || '')) });
+};
+
+export const postWikiVersion = (req: AuthRequest, res: Response): void => {
+  const body = req.body ?? {};
+  if (typeof body.title !== 'string' || !body.title.trim()) {
+    res.status(400).json({ error: '请填写标题' });
+    return;
+  }
+  if (!Array.isArray(body.sections)) {
+    res.status(400).json({ error: 'sections 必填' });
+    return;
+  }
+  const result = createDraftVersion(String(req.params.slug || ''), {
+    title: body.title,
+    category: typeof body.category === 'string' ? body.category : 'general',
+    summary: typeof body.summary === 'string' ? body.summary : '',
+    sections: body.sections,
+    relatedQuestions: Array.isArray(body.relatedQuestions) ? body.relatedQuestions : undefined,
+    sources: Array.isArray(body.sources) ? body.sources : [],
+    status: body.status === 'in_review' ? 'in_review' : 'draft'
+  });
+  res.status(201).json(result);
+};
+
+export const postWikiVersionTransition = (req: AuthRequest, res: Response): void => {
+  const nextStatus = req.body?.status;
+  if (!['in_review', 'published', 'deprecated'].includes(nextStatus)) {
+    res.status(400).json({ error: 'status 只能是 in_review / published / deprecated' });
+    return;
+  }
+  const result = transitionWikiVersion(
+    String(req.params.slug || ''),
+    Number(req.params.version),
+    nextStatus,
+    req.authUser?.id ?? 'admin',
+    { publishScope: typeof req.body?.publishScope === 'string' ? req.body.publishScope : undefined,
+      expiresAt: typeof req.body?.expiresAt === 'string' ? req.body.expiresAt : undefined }
+  );
+  if (!result) {
+    res.status(404).json({ error: '版本不存在' });
+    return;
+  }
+  res.json(result);
+};
+
+export const postWikiVersionRollback = (req: AuthRequest, res: Response): void => {
+  const result = rollbackWikiVersion(String(req.params.slug || ''), Number(req.params.version), req.authUser?.id ?? 'admin');
+  if (!result) {
+    res.status(404).json({ error: '版本不存在' });
+    return;
+  }
+  res.status(201).json(result);
 };
 
 export const knowledgeAdminMiddleware = [requireAuth, requireRole('admin')] as const;
