@@ -80,6 +80,39 @@ export function getUserHistoryFromDb(user_id: string): UserData | null {
   };
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+/** 统一 dialog_time 格式：YYYY/MM/DD HH:mm:ss，与历史数据和前端展示保持一致 */
+function formatDialogTime(date: Date): string {
+  return `${date.getFullYear()}/${pad2(date.getMonth() + 1)}/${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+}
+
+/**
+ * dialogs 表对 (user_id, dialog_time) 有唯一约束。同一用户在同一秒内发两次请求时，
+ * 逐秒后移直到找到空位，避免 UNIQUE constraint failed 让整轮回答直接 500。
+ */
+function nextAvailableDialogTime(db: ReturnType<typeof getDb>, user_id: string, base: string): string {
+  const matched = base.match(/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
+  if (!matched) return base;
+  const exists = db.prepare('SELECT 1 FROM dialogs WHERE user_id = ? AND dialog_time = ? LIMIT 1');
+  const date = new Date(
+    Number(matched[1]),
+    Number(matched[2]) - 1,
+    Number(matched[3]),
+    Number(matched[4]),
+    Number(matched[5]),
+    Number(matched[6])
+  );
+  let candidate = base;
+  for (let i = 0; i < 120 && exists.get(user_id, candidate); i += 1) {
+    date.setSeconds(date.getSeconds() + 1);
+    candidate = formatDialogTime(date);
+  }
+  return candidate;
+}
+
 export function saveDialogToDb(
   user_id: string,
   user_query: string,
@@ -91,18 +124,9 @@ export function saveDialogToDb(
   conversationId?: string
 ): string {
   ensureConversationSchema();
-  const now =
-    dialogTime ??
-    new Date().toLocaleString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
-
   const db = getDb();
+  const now = nextAvailableDialogTime(db, user_id, dialogTime ?? formatDialogTime(new Date()));
+
   db.prepare(
     `INSERT INTO dialogs(user_id, dialog_time, user_text, bot_text, summary, report, psych_json, portrait_json, conversation_id)
      VALUES(?, ?, ?, ?, ?, ?, ?, NULL, ?)`

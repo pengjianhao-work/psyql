@@ -705,6 +705,22 @@ export function getSchemaVersion(): number {
   return v ? Number(v) : 1;
 }
 
+// SQLite 不支持 ALTER TABLE ADD COLUMN IF NOT EXISTS。
+// 当数据库处于"列已存在但 schema_version 未推进"的半迁移状态时（例如中途崩溃或手工加过列），
+// 直接重跑迁移会因 duplicate column name 整体回滚，导致版本永远卡旧。
+// 这里在执行前剔除那些目标列已经存在的 ADD COLUMN 语句，保证迁移幂等。
+function stripAppliedAlterColumns(database: Database.Database, sql: string): string {
+  return sql.replace(
+    /ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)[^;]*;/gi,
+    (match, table: string, column: string) => {
+      const cols = database
+        .prepare(`PRAGMA table_info(${table})`)
+        .all() as Array<{ name: string }>;
+      return cols.some((c) => c.name === column) ? '' : match;
+    }
+  );
+}
+
 function runMigrations(database: Database.Database): void {
   const row = database
     .prepare("SELECT value FROM meta WHERE key = 'schema_version'")
@@ -716,7 +732,7 @@ function runMigrations(database: Database.Database): void {
   for (const m of MIGRATIONS) {
     if (m.version <= current) continue;
     database.transaction(() => {
-      database.exec(m.sql);
+      database.exec(stripAppliedAlterColumns(database, m.sql));
       setVersion.run(String(m.version));
     })();
     current = m.version;

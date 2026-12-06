@@ -33,6 +33,9 @@ export interface KnowledgeItem {
 
 let knowledgeBase: KnowledgeItem[] = [];
 
+/** 校园问答（100 例）的 question 集合，用于单独召回 */
+let campusQuestionSet = new Set<string>();
+
 const MIN_KNOWLEDGE_SCORE = 3;
 const MIN_RELATIVE_RATIO = 0.5;
 const RAG_CACHE_TTL_MS = 120_000;
@@ -77,6 +80,21 @@ function retrieveKnowledgeUncached(
 
 const resolveKnowledgePath = (): string => resolveDataFile('mental_dataset.json');
 
+const resolveCampusKnowledgePath = (): string => resolveDataFile('campus_qa_dataset.json');
+
+/** 贸大校园场景问答（100 例），与主知识库合并检索 */
+function loadCampusKnowledge(): KnowledgeItem[] {
+  try {
+    const campusPath = resolveCampusKnowledgePath();
+    if (!fs.existsSync(campusPath)) return [];
+    const dataset = JSON.parse(fs.readFileSync(campusPath, 'utf-8')) as { knowledge?: KnowledgeItem[] };
+    return dataset.knowledge || [];
+  } catch (error) {
+    console.error('Error loading campus QA dataset:', error);
+    return [];
+  }
+}
+
 export const getKnowledgeBaseCount = (): number => knowledgeBase.length;
 
 /** 按问题领域定向检索 */
@@ -102,9 +120,20 @@ export const loadKnowledgeBase = (): void => {
     const content = fs.readFileSync(dataPath, 'utf-8');
     const dataset = JSON.parse(content);
 
-    knowledgeBase = (dataset.knowledge || []) as KnowledgeItem[];
+    const core = (dataset.knowledge || []) as KnowledgeItem[];
+    const campus = loadCampusKnowledge();
+    // 按 question 去重：主知识库优先，校园问答补充进来
+    const merged = new Map<string, KnowledgeItem>();
+    for (const item of core) merged.set(item.question, item);
+    for (const item of campus) {
+      if (!merged.has(item.question)) merged.set(item.question, item);
+    }
+    knowledgeBase = Array.from(merged.values());
+    campusQuestionSet = new Set(campus.map((item) => item.question));
 
-    console.log(`Loaded ${knowledgeBase.length} knowledge items (tagged: ${knowledgeBase.filter((k) => k.tags).length})`);
+    console.log(
+      `Loaded ${knowledgeBase.length} knowledge items (campus: ${campus.length}, tagged: ${knowledgeBase.filter((k) => k.tags).length})`
+    );
   } catch (error) {
     console.error('Error loading knowledge base:', error);
   }
@@ -215,6 +244,46 @@ export const retrieveKnowledge = (
   cacheSet(key, result, RAG_CACHE_TTL_MS);
   return result;
 };
+
+/**
+ * 校园问答专属打分：问题命中权重高于答案，适配口语化短问句。
+ */
+function campusOverlapScore(query: string, item: KnowledgeItem): number {
+  const q = query.replace(/[^\u4e00-\u9fa5]/g, '');
+  if (!q) return 0;
+  const grams: string[] = [];
+  for (let i = 0; i < q.length - 1; i += 1) grams.push(q.slice(i, i + 2));
+  if (grams.length === 0) grams.push(q);
+
+  let score = 0;
+  for (const gram of grams) {
+    if (item.question.includes(gram)) score += 3;
+    else if (item.answer.includes(gram)) score += 1;
+  }
+  return (score / grams.length) * 20;
+}
+
+/**
+ * 只在校园问答（100 例）子集内检索。
+ * 主知识库有 1300+ 条通用问答，口语化的短问句（如“最近复习好累”）容易被通用条目挤掉，
+ * 因此校园问答单独召回，由调用方优先注入。
+ */
+export function retrieveCampusKnowledge(query: string, topK: number = 2): KnowledgeItem[] {
+  if (!query.trim() || campusQuestionSet.size === 0) return [];
+  const scored = knowledgeBase
+    .filter((item) => campusQuestionSet.has(item.question))
+    .map((item) => ({ item, score: campusOverlapScore(query, item) }))
+    .sort((a, b) => b.score - a.score)
+    .filter((entry) => entry.score >= 8);
+  if (scored.length === 0) return [];
+
+  // 只保留与最佳分数接近的条目，避免弱相关混入
+  const relativeCut = scored[0].score * 0.55;
+  return scored
+    .filter((entry) => entry.score >= relativeCut)
+    .slice(0, topK)
+    .map((entry) => ({ ...entry.item, relevance: entry.score }));
+}
 
 export function mergeRankedReferences(
   query: string,
