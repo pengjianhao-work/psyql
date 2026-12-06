@@ -175,6 +175,26 @@ def next_saved_page(conn: sqlite3.Connection) -> int:
     return int(row[0]) if row else 1
 
 
+def export_csv(conn: sqlite3.Connection, target: Path) -> int:
+    """把库内全部帖子导出为 CSV，字段与历史 campus_posts.csv 保持一致。"""
+    import csv
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    rows = conn.execute(
+        """
+        SELECT id, category_name, created_at, content, views, comments, stars, hot
+        FROM campus_posts ORDER BY created_at DESC
+        """
+    ).fetchall()
+    with open(target, "w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            ["帖子ID", "分类", "发布时间", "正文（基础脱敏）", "浏览数", "评论数", "收藏数", "热度"]
+        )
+        writer.writerows(rows)
+    return len(rows)
+
+
 def crawl(args: argparse.Namespace) -> int:
     cookie = os.environ.get("YSXY_COOKIE", "").strip()
     if not cookie:
@@ -185,12 +205,14 @@ def crawl(args: argparse.Namespace) -> int:
     conn = open_db(args.db)
     page = args.start_page or next_saved_page(conn)
     total_saved = 0
+    seen_ids: set[str] = set()
     try:
         for index in range(args.max_pages):
             current_page = page + index
             payload = fetch_page(current_page, args.page_size, cookie)
             data = payload.get("data") or {}
             items = data.get("list") or []
+            page_ids = {str(item.get("id")) for item in items}
             posts = [post for item in items if (post := normalize_post(item))]
             save_posts(conn, posts)
             total_saved += len(posts)
@@ -202,11 +224,18 @@ def crawl(args: argparse.Namespace) -> int:
             conn.commit()
             actual_size = as_int(data.get("pageSize")) or args.page_size
             total = as_int(data.get("total"))
-            if not items or len(items) < actual_size or (total and current_page * actual_size >= total):
+            # 空页、翻到接口上限（total 条之外）或整页与已抓内容重复，才结束。
+            # 不用「本页不足 pageSize」判断，删除/折叠帖会让某页变短，但后面还有内容。
+            if not items or (total and current_page * actual_size >= total) or (page_ids and page_ids <= seen_ids):
                 break
+            seen_ids |= page_ids
             if index + 1 < args.max_pages:
                 time.sleep(args.delay)
     finally:
+        if getattr(args, "export_csv", False):
+            target = args.db.parent / "campus_posts.csv"
+            count = export_csv(conn, target)
+            print(f"CSV 已导出：{target}（{count} 条）", flush=True)
         conn.close()
     print(f"完成：本次入库 {total_saved} 条；数据库：{args.db}")
     return 0
@@ -219,6 +248,11 @@ def main() -> int:
     parser.add_argument("--max-pages", type=int, default=1, help="本次最多抓取页数，默认 1")
     parser.add_argument("--page-size", type=int, default=20, choices=range(1, 51))
     parser.add_argument("--delay", type=float, default=2.0, help="页间间隔秒数，最低 1 秒")
+    parser.add_argument(
+        "--export-csv",
+        action="store_true",
+        help="抓取结束后把库内全部帖子导出为 CSV（输出到数据库同目录的 campus_posts.csv）",
+    )
     args = parser.parse_args()
     if args.max_pages < 1 or (args.start_page is not None and args.start_page < 1):
         parser.error("页码和 max-pages 必须大于 0")

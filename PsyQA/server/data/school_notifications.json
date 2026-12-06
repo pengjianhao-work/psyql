@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "sn_1796556164840_zzywm",
+      "type": "tier1_alert",
+      "alertId": "alert_1796556164839_8s9k30",
+      "studentMask": "?**",
+      "summary": "情绪：焦虑（置信64%）；问题领域：其他，风险关注：critical",
+      "orgId": "cs-demo",
+      "tier": 1,
+      "createdAt": "2026-12-06T11:22:44.840Z",
+      "readBy": []
+    },
+    {
+      "id": "sn_1796555707379_la5x4",
+      "type": "tier1_alert",
+      "alertId": "alert_1796555707378_h70qgi",
+      "studentMask": "?**",
+      "summary": "情绪：平稳（置信25%）；问题领域：其他，风险关注：critical",
+      "orgId": "cs-demo",
+      "tier": 1,
+      "createdAt": "2026-12-06T11:15:07.379Z",
+      "readBy": []
+    },
+    {
+      "id": "sn_1796555632150_tz33c",
+      "type": "tier1_alert",
+      "alertId": "alert_1796555632150_tdy9wo",
+      "studentMask": "?**",
+      "summary": "情绪：低落（置信64%）；问题领域：其他，风险关注：critical",
+      "orgId": "cs-demo",
+      "tier": 1,
+      "createdAt": "2026-12-06T11:13:52.150Z",
+      "readBy": []
+    }
+  ]
+}

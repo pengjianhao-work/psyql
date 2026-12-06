@@ -97,7 +97,7 @@ function fourStep(empathy: string, clarify: string, action: string, close: strin
 /** 各框架可直接使用的话术/微步骤库：供回答改写引用，须保持非医疗、非诊断口吻 */
 const ACTION_SCRIPTS: Record<string, string[]> = {
   cbt_academic: [
-    '番茄钟：25 分钟专注 + 5 分钟休息，先从「今晚只写开题 3 行」这种最小任务开始',
+    '番茄钟：25 分钟专注 + 5 分钟休息，先从「今晚只弄懂一个题型/一页书」这种最小任务开始',
     '考前自我对话：「我现在能控制的只有这一页纸，先把它弄明白」',
     '焦虑上头时写下脑中最担心的一件事，评估它真实发生的概率和可控程度'
   ],

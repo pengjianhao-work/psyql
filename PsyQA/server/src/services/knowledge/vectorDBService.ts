@@ -83,13 +83,35 @@ class VectorDatabase {
           this.sparse.add(doc.question, doc.answer);
         }
         console.log(`Loaded ${this.documents.length} documents from vector database`);
-        this.syncToSqlite();
       } else {
         this.initializeFromKnowledgeBase();
       }
     } catch (error) {
       console.error('Error loading vector database:', error);
       this.initializeFromKnowledgeBase();
+    }
+    this.ensureCampusDocuments();
+    this.syncToSqlite();
+  }
+
+  /** 把 campus_qa_dataset.json 中尚未入索引的问答补进来（增量，按 question 去重） */
+  private ensureCampusDocuments(): void {
+    try {
+      const campusPath = resolveDataFile('campus_qa_dataset.json');
+      if (!fs.existsSync(campusPath)) return;
+      const dataset = JSON.parse(fs.readFileSync(campusPath, 'utf-8')) as {
+        knowledge?: Array<{ question?: string; answer?: string }>;
+      };
+      const existing = new Set(this.documents.map((doc) => doc.question));
+      const items = (dataset.knowledge || [])
+        .filter((item) => item.question && item.answer && !existing.has(item.question))
+        .map((item) => ({ question: item.question as string, answer: item.answer as string }));
+      if (items.length > 0) {
+        this.addDocuments(items);
+        console.log(`补充校园问答到向量库：${items.length} 条`);
+      }
+    } catch (error) {
+      console.warn('补充校园问答到向量库失败:', error);
     }
   }
 

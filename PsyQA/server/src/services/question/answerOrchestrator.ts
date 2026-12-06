@@ -1,5 +1,5 @@
 import { SimilarQuestion } from '../../types';
-import { retrieveKnowledge, KnowledgeItem, mergeRankedReferencesRRF } from '../knowledge/ragService';
+import { retrieveKnowledge, retrieveCampusKnowledge, KnowledgeItem, mergeRankedReferencesRRF } from '../knowledge/ragService';
 import { SearchResult, searchVectorDb } from '../knowledge/vectorDBService';
 import { formatEpisodeInstruction, planEpisode } from '../user/episodeLink';
 import {
@@ -63,7 +63,8 @@ import { getZhipuModel as getZhipuModelFromEnv } from '../llm/zhipuClient';
 import { enhanceQueryWithKeywords } from './questionCatalog';
 import {
   filterSimilarQuestionsForDisplay,
-  filterKnowledgeForDisplay
+  filterKnowledgeForDisplay,
+  hasDirectTopicOverlap
 } from '../../utils/relevanceFilter';
 import { stripUserQuestionEcho } from '../../utils/answerSanitizer';
 import { sanitizeForumStyle } from '../../utils/forumStyleSanitizer';
@@ -267,17 +268,6 @@ function normalizeAnswerStructure(answer: string): string {
 
 /** 去掉 LLM 开头复述用户原话 — 见 utils/answerSanitizer.ts */
 
-function simplifyStructureHint(hint: string): string {
-  return hint
-    .replace(/[①②③④⑤]/g, '')
-    .split(/[；\n]/)
-    .map((s) => s.replace(/^\s*\d+\.\s*/, '').trim())
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((s) => (s.length > 28 ? `${s.slice(0, 28)}…` : s))
-    .join(' · ');
-}
-
 /** 模型常把「· 建议」写在同一行，这里拆成独立行，恢复分点排版 */
 function normalizeBulletLines(text: string): string {
   let out = text;
@@ -372,22 +362,27 @@ async function callLlmServiceWithRetry(
   return '';
 }
 
+/** 回退答案里的建议段：用自然语言，绝不输出「框架名 / 共情：/澄清命名：」这类内部标签 */
+function buildNaturalAdvice(_structureHint: string): string {
+  return '可以先从小处着手：把此刻最压着你的一点写下来，分清哪些是你能控制的、哪些暂时控制不了；再挑一件今天能完成的小事，比如和对方约一次很短的沟通，或先照顾好自己的休息。';
+}
+
 function buildExpandedFallbackAnswer(
   question: string,
   intervention: { openingPhrase: string; closingPhrase: string; frameworkName: string; structureHint: string },
   description?: string
 ): string {
   const empathyBlock = [
-    intervention.openingPhrase,
-    `听到你说「${truncateSnippet(question, 80)}」，我能感受到这对你来说并不容易。愿意把这些说出来，本身就需要勇气——你的感受是真实、值得被认真对待的，并不是「想太多」或「不够坚强」。`,
+    `听到你说「${truncateSnippet(question, 80)}」，能感觉到这件事确实压在心上。愿意把它说出来，本身就是在认真对待自己。`,
     description
-      ? `你也补充提到「${truncateSnippet(description, 100)}。这些细节说明你在认真面对自己的处境，这本身就很不容易。`
-      : '', '在人际、学业或生活环境里感到压抑或委屈时，不必急着给自己下结论；允许自己先停一停、把情绪放在前面被看见，往往比立刻「必须好起来」更能找到可持续的调整方式。']
+      ? `你还补充提到「${truncateSnippet(description, 100)}」，这些细节说明你已经在很努力地面对它了。`
+      : '',
+    '先别急着给自己下结论，也不必逼自己马上好起来；把情绪放一放、被看见，往往更容易找到下一步。'
+  ]
     .filter(Boolean)
     .join('\n\n');
 
-  const hintShort = simplifyStructureHint(intervention.structureHint);
-  const adviceBlock = `**${intervention.frameworkName}**${hintShort}`;
+  const adviceBlock = buildNaturalAdvice(intervention.structureHint);
 
   const body = [empathyBlock, adviceBlock, intervention.closingPhrase].join('\n\n');
   return clampAnswerLength(normalizeAnswerStructure(body));
@@ -408,6 +403,173 @@ function ensureAnswerLength(
     ? `${trimmed}\n\n${tail}`
     : buildExpandedFallbackAnswer(question, intervention, description);
   return clampAnswerLength(normalizeAnswerStructure(trimmed));
+}
+
+/** 贸大校内锚点词：只保留强贸大指向的，避免「图书馆/辅导员」这类泛词误判已回答到位 */
+const CAMPUS_ANCHOR_RE =
+  /(数分|高数|线代|概统|计量|国贸|货银|四六级|熄灯|虹远|宏远|静远|汇远|求索|宁远|博学|宿管|贸大)/;
+
+const CAMPUS_ACTION_HINT = /(试|可以|建议|每天|先|拆|定|约|改|用|别|找|组|刷)/;
+
+/** 校园主题词组：句子里若出现某组词，但用户这次完全没提，就认为该句在讲无关话题 */
+const CAMPUS_TOPIC_GROUPS: string[][] = [
+  ['室友', '舍友', '宿舍', '寝室'],
+  ['熄灯', '断电', '作息'],
+  ['恋爱', '对象', '男朋友', '女朋友', '分手', '异地'],
+  ['考研', '保研', '出国', '留学', '实习', '求职', '就业', '秋招'],
+  ['家庭', '父母', '爸妈', '家里'],
+  ['身材', '体重', '外貌', '容貌'],
+  ['绩点', '挂科', '四六级', '成绩']
+];
+
+/** 学习类信号词：用户没聊学习时，不把校园问答里的「复习/课程/考试」内容带进回答 */
+const STUDY_HINT = /(复习|学习|上课|课程|考试|作业|数分|高数|线代|概统|计量|国贸|货银|四六级|绩点|挂科|论文|考研|保研)/;
+
+/**
+ * 贸大回答风格档案（从 100 例校园问答离线蒸馏，见 scripts/distill_style_profile.py）。
+ * 只约束语气与结构，不携带事实；校内词仍需按用户实际提到的场景取用。
+ * 危机路径不注入，避免稀释安全回答。
+ */
+const CAMPUS_STYLE_PROFILE = `【贸大回答风格 · 从 100 例真实回答蒸馏】
+- 平等的「你」，像熟悉的学长/学姐，不用敬语，不居高临下
+- 开场先点出「这件事为什么难」，不复述原话，不写「我理解你的感受」这类空话
+- 把感受放进「很多人都会这样」的框架里，降低羞耻感，而不是简单安慰
+- 用一句可验证的判断解释原因（如「核心往往不是…而是…」），不空泛归因
+- 建议写成「动作+数量+时间点」，具体到今晚能做的一步；涉及人际时给一句能直接照说的话
+- 校内词只在用户确实提到相关场景时使用，没提的不展开
+- 收尾落到「持续多久/影响到什么程度就找谁」，不喊口号`;
+
+/**
+ * 判断某句校园问答是否「只讲用户这次提到的主题」。
+ * 1) 句子若涉及用户没提的主题（如用户只问复习、句子却讲室友/熄灯），丢弃；
+ * 2) 学习类句子只在用户确实问到学习时保留，避免问室友矛盾却大谈复习方法。
+ * 其余句子保留（同一问答的主题是否相关已由检索层保证）。
+ */
+function isCampusSentenceRelevant(sentence: string, query: string): boolean {
+  for (const group of CAMPUS_TOPIC_GROUPS) {
+    if (!group.some((w) => sentence.includes(w))) continue;
+    if (!group.some((w) => query.includes(w))) return false;
+  }
+  if (STUDY_HINT.test(sentence) && !STUDY_HINT.test(query)) return false;
+  return true;
+}
+
+/**
+ * 从命中的校园问答里抽出 2–3 条「含贸大具体细节 + 可执行」的短句，
+ * 用作 prompt 里的微步骤参考——替换掉通用话术，让模型想抄也只能抄贸大内容。
+ * 关键：只取「和用户这次提问有主题重合」的句子，用户没提室友/熄灯就不抽取，避免答非所问。
+ */
+function buildCampusActionSteps(
+  campusKnowledge: KnowledgeItem[],
+  question: string,
+  max = 3
+): string[] {
+  if (campusKnowledge.length === 0) return [];
+  const scored: Array<{ s: string; score: number }> = [];
+  for (const item of campusKnowledge) {
+    for (const s of item.answer.split(/(?<=[。！？；])/)) {
+      const t = s.trim();
+      if (t.length < 12 || t.length > 90) continue;
+      // 必须与用户这次提问有直接主题重合，且不能涉及用户没提到的主题
+      if (!isCampusSentenceRelevant(t, question)) continue;
+      let score = 0;
+      if (CAMPUS_ANCHOR_RE.test(t)) score += 3;
+      if (CAMPUS_ACTION_HINT.test(t)) score += 1;
+      scored.push({ s: t, score });
+    }
+  }
+  const seen = new Set<string>();
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .filter((x) => {
+      const key = x.s.slice(0, 16);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, max)
+    .map((x) => x.s);
+}
+
+/** 归一化：去掉空白与标点，只留汉字/字母/数字，便于判断两段话是否在讲同一件事 */
+function normalizeForOverlap(text: string): string {
+  return text.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '').toLowerCase();
+}
+
+/**
+ * 候选句是否已被现有文本覆盖：整句包含，或存在 >= minRun 字的连续重合。
+ * 用于避免兜底补充把回答里已经说过的建议再追加一遍。
+ */
+function isSentenceCovered(text: string, candidate: string, minRun = 8): boolean {
+  const haystack = normalizeForOverlap(text);
+  const needle = normalizeForOverlap(candidate);
+  if (!needle) return true;
+  if (haystack.includes(needle)) return true;
+  if (needle.length < minRun) return false;
+  const grams = new Set<string>();
+  for (let i = 0; i + minRun <= needle.length; i += 1) grams.add(needle.slice(i, i + minRun));
+  for (let i = 0; i + minRun <= haystack.length; i += 1) {
+    if (grams.has(haystack.slice(i, i + minRun))) return true;
+  }
+  return false;
+}
+
+/**
+ * 兜底：命中了校园问答、但模型回答里没有出现贸大具体细节时，
+ * 从命中的校园问答里挑 1–2 句最相关且含校内锚点的原话补进去，保证回答有贸大语境。
+ * 只在“问题确实和校园问答高度相关”时才会命中（campusKnowledge 已做相关性过滤），不会硬塞。
+ */
+function ensureCampusSpecifics(
+  answer: string,
+  campusKnowledge: KnowledgeItem[],
+  question: string,
+  maxTotal = 450
+): string {
+  if (campusKnowledge.length === 0) return answer;
+  // 开头可能复述了用户原话（含「熄灯/室友」等词），判断「是否已有校内细节」前先剔除引号里的复述，避免误判
+  const withoutEcho = answer.replace(/「[^」]*」/g, '');
+  if (CAMPUS_ANCHOR_RE.test(withoutEcho)) return answer;
+
+  const picked: string[] = [];
+  for (const item of campusKnowledge) {
+    const sentences = item.answer
+      .split(/(?<=[。！？；])/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 8);
+    const ranked: Array<{ idx: number; score: number }> = [];
+    sentences.forEach((s, idx) => {
+      // 只补「和这次提问字面相关、且不涉及用户没提主题」的句子，避免兜底时塞入无关内容
+      if (!hasDirectTopicOverlap(question, s, 2)) return;
+      if (!isCampusSentenceRelevant(s, question)) return;
+      let score = CAMPUS_ANCHOR_RE.test(s) ? 3 : 0;
+      if (CAMPUS_ACTION_HINT.test(s)) score += 1;
+      if (score >= 1) ranked.push({ idx, score });
+    });
+    ranked.sort((a, b) => b.score - a.score);
+    for (const { idx } of ranked) {
+      // 带上前一句（仅当前一句也相关时），读起来更连贯；过长则只用命中句
+      const prevRelated =
+        idx > 0 &&
+        hasDirectTopicOverlap(question, sentences[idx - 1], 2) &&
+        isCampusSentenceRelevant(sentences[idx - 1], question);
+      const window = (prevRelated ? sentences.slice(idx - 1, idx + 1) : [sentences[idx]]).join('');
+      const candidate = window.length <= 180 ? window : sentences[idx];
+      // 回答里已经讲过同一条建议时不再追加，避免出现两遍几乎相同的话
+      if (isSentenceCovered(answer, candidate) || picked.some((p) => isSentenceCovered(p, candidate))) {
+        continue;
+      }
+      picked.push(candidate);
+      break;
+    }
+    if (picked.length >= 2) break;
+  }
+  if (picked.length === 0) return answer;
+
+  const extra = `\n\n结合贸大同学常遇到的情况，还可以参考：${picked.join('')}`;
+  // 补充后可能超过字数上限，先压缩正文腾出空间，避免把校园细节挤掉
+  const room = Math.max(200, maxTotal - extra.length);
+  const base = answer.length > room ? clampAnswerLength(answer, room) : answer;
+  return `${base}${extra}`;
 }
 
 const buildPsychSnapshot = (
@@ -595,12 +757,15 @@ const generateAIAnswerBody = async (
     });
     const placeholderReport = buildPlaceholderReport(psychSnapshot);
     const priorityAnswer = `
-⚠️ 我非常重视你现在的状态，你的安全是第一位的?
-【安全计划· 请按顺序完成?1. 环境安全：远离可能伤害自己或他人的物品或场景
-2. 当下冷静：离开冲突现场，深呼吸 10 ?3. 支持资源：联系辅导员/室友信任的同伴，并拨?${ruleRisk.hotline}
+⚠️ 我非常重视你现在的状态，你的安全是第一位的。
+
+【安全计划 · 请按顺序完成】
+1. 环境安全：远离可能伤害自己或他人的物品或场景
+2. 当下冷静：离开冲突现场，深呼吸 10 次
+3. 支持资源：联系辅导员或信任的同伴，并拨打 ${ruleRisk.hotline}
 4. 如有受伤或持续冲突：拨打 120 / 110
 
-你不是一个人。请先确保人身安全，再考虑沟通与和解读${ETHICS_FOOTER}
+你不是一个人。请先确保人身安全，再考虑沟通与和解。${ETHICS_FOOTER}
     `.trim();
     const summary = generateSummary(question, priorityAnswer, psychSnapshot);
     const dialogId = saveDialog(
@@ -792,7 +957,7 @@ const generateAIAnswerBody = async (
     ...problem.subcategories
   ]);
 
-  const rerankedKnowledge = filterKnowledgeForDisplay(
+  const genericKnowledge = filterKnowledgeForDisplay(
     fullText,
     mergeRankedReferencesRRF(
       retrievalQuery,
@@ -804,8 +969,43 @@ const generateAIAnswerBody = async (
     ),
     2
   );
+  // 校园问答优先：命中时先注入，余下名额再给通用知识
+  const campusKnowledge = retrieveCampusKnowledge(fullText, 2);
+  const rerankedKnowledge = [
+    ...campusKnowledge,
+    ...genericKnowledge.filter((item) => !campusKnowledge.some((c) => c.question === item.question))
+  ].slice(0, 2);
 
-  const knowledgeContext = formatKnowledgeForPrompt(rerankedKnowledge);
+  // 校园问答命中时，只保留与本次提问相关的句子；用户没提到的方面（如室友、熄灯）不进入 prompt，
+  // 同时把组合型问题的标题换成中性标签，避免标题里的「室友/熄灯」把模型带偏。
+  const campusPromptItems = campusKnowledge
+    .map((item) => {
+      const relevant = item.answer
+        .split(/(?<=[。！？；])/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 6 && isCampusSentenceRelevant(s, fullText))
+        .join('');
+      return relevant ? { ...item, question: '贸大校园问答', answer: relevant } : null;
+    })
+    .filter((x): x is KnowledgeItem => x !== null);
+
+  const knowledgeContext = formatKnowledgeForPrompt(
+    [
+      ...campusPromptItems,
+      ...genericKnowledge.filter((item) => !campusKnowledge.some((c) => c.question === item.question))
+    ].slice(0, 2)
+  );
+  // 命中校园问答且确实存在相关句子时，给模型一个「校内锚点」指令，但不引导它展开用户没提的方面
+  const campusAnchorBlock =
+    campusPromptItems.length > 0
+      ? `【校内锚点 · 参考知识已命中贸大校园问答】
+用户这次的问题和贸大校园问答相关。请只挑与用户这次提问直接相关的 1–2 个具体校内细节（如具体课程名、学习方法、相关校园场景），用你自己的话融入共情或建议。
+- 用户这次没提到的方面（例如没提室友、没提熄灯、没提某门课），不要主动展开，避免答非所问
+- 参考知识里若有具体课程名（数分/高数/线代/概统/计量/国贸/货银等），优先写具体的
+- 不要整段照抄，也不要堆成多篇`
+      : '';
+  // 命中校园问答时，用校园问答里的具体建议替换 prompt 里的通用微步骤，避免模型照抄通用话术
+  const campusActionSteps = buildCampusActionSteps(campusKnowledge, fullText, 3);
   // 融合后风险再过一次安全守卫（rule 信号可能低估）；只影响注入，不影响预取
   const safetyPath = isSafetyContext(risk.level, intent.kind);
   // 高风险/危机不走 wiki 背景，避免稀释安全路径；wiki 查询失败也不影响回答
@@ -866,9 +1066,9 @@ const generateAIAnswerBody = async (
   const answerShape =
     intent.kind === 'venting'
       ? `【回答篇幅与结构 · 以倾诉为准】
-- 全文约 450–700 汉字
+- 全文约 300–450 汉字
 ${sceneAnchorLine}
-- 第一块用 3–4 段回应用户原话，约 200–280 字：优先点出用户没说出口的更准确情绪（如「听起来是委屈多过生气」），正常化感受、去病耻（「这不是你的错」类表达），不要诊断
+- 第一块用 3–4 段回应用户原话，约 130–200 字：优先点出用户没说出口的更准确情绪（如「听起来是委屈多过生气」），正常化感受、去病耻（「这不是你的错」类表达），不要诊断
 - 第二块给 3–5 条具体建议（用「·」分行，每条 25–60 字）；其中 1 条可以是「可以直接发给对方/照做」的话术或微步骤，须贴合用户原话改写
 - 最后一句：${intervention.closingPhrase}`
       : intent.kind === 'followup'
@@ -906,8 +1106,12 @@ ${sceneAnchorLine}
     modelConfig.options.temperature + (askRepeat > 1 ? 0.2 : 0.06)
   );
 
+  // 风格档案只用于普通/倾诉/追问路径；危机路径保持精简，避免稀释安全信息
+  const campusStyleBlock = intent.kind === 'crisis' ? '' : CAMPUS_STYLE_PROFILE;
+
   const prompt = `
 ${systemPrompt}
+${campusStyleBlock ? `\n${campusStyleBlock}\n` : ''}
 ${agentContext ? `\n${agentContext}\n` : ''}
 
 【话术参考 · 开场】${intervention.openingPhrase}
@@ -948,17 +1152,19 @@ ${llmRationale ? `智能分析要点：${llmRationale}` : ''}
 
 【咨询干预框架】框架：${intervention.frameworkName}
 请按以下结构展开（每一段都要写完整句子，不要只写标题或关键词）：${intervention.structureHint}
-${intervention.actionScripts?.length ? `
-【可直接使用的话术/微步骤参考】（挑 1 条贴合用户处境改写进建议，不要照抄、不要全列）
+${campusActionSteps.length ? `
+【可直接使用的话术/微步骤参考 · 已按贸大校园语境挑选】（挑 1–2 条贴合用户处境改写进建议，不要照抄、不要全列）
+${campusActionSteps.map((s) => `· ${s}`).join('\n')}` : intervention.actionScripts?.length ? `
+【可直接使用的话术/微步骤参考】（挑 1 条贴合用户处境改写进建议；若例子里的具体场景与用户不符，要换成用户对应的场景，不要照抄、不要全列）
 ${intervention.actionScripts.map((s) => `· ${s}`).join('\n')}` : ''}
 ${recentRiskNote}
 ${answerVariationHint ? `\n${answerVariationHint}\n` : ''}
 ${empathyScaffold}
 ${answerShape || `【回答篇幅与结构 · 必须遵守】
-- 全文约 **450–700 汉字**，分 **两大块**，不要第三块行动清单
+- 全文约 **300–450 汉字**，分 **两大块**，不要第三块行动清单
 ${sceneAnchorLine}
-- **第一块（心理疏导，约 200–280 字）**：用 3–4 段回应用户原话，做到：① 命名情绪——优先使用用户没说出口的更准确情绪词，并说明为什么这样理解（如「听起来你不是懒，是被『必须优秀』的期待压住了」）；② 正常化（说明这种感受在类似处境很常见）；③ 去病耻（「这不是你的错/不是你不够好」类表达）；④ 可点到宿舍/人际/学业等具体情境，但不要诊断
-- **第二块（具体建议，约 180–280 字）**：写框架名「${intervention.frameworkName}」+ **3–5 条**具体建议（用「·」分行，每条 25–60 字）；其中 **1 条**可以是「可以直接发给对方/照做」的话术或微步骤（注明说给谁听/怎么做）；知识库最多一句「详见下方参考」
+- **第一块（心理疏导，约 130–200 字）**：用 3–4 段回应用户原话，做到：① 命名情绪——优先使用用户没说出口的更准确情绪词，并说明为什么这样理解（如「听起来你不是懒，是被『必须优秀』的期待压住了」）；② 正常化（说明这种感受在类似处境很常见）；③ 去病耻（「这不是你的错/不是你不够好」类表达）；④ 可点到宿舍/人际/学业等具体情境，但不要诊断
+- **第二块（具体建议，约 140–220 字）**：写框架名「${intervention.frameworkName}」+ **3–5 条**具体建议（用「·」分行，每条 25–60 字）；其中 **1 条**可以是「可以直接发给对方/照做」的话术或微步骤（注明说给谁听/怎么做）；若命中贸大校园问答，把其中 1–2 个校内具体细节（课程名、熄灯作息、宿舍场景）自然写进建议，不要只写「详见参考」
 - 最后单独一句结尾：${intervention.closingPhrase}
 - **禁止**：「我们可以这样理解当下」长段论述、「专业参考/参考建议」标题、粘贴知识库原文、**「今天就能开始的 3 个小步骤」或任何多步清单**`}
 
@@ -966,7 +1172,7 @@ ${sceneAnchorLine}
 ${personalMemoryText || '没有检索到更早的相关原话。不要编造过去。'}
 
 ${episodeNote ? `【这轮有几件事】\n${episodeNote}\n` : ''}
-【参考知识 · 仅提炼要点，勿复制原文】${knowledgeContext || '暂无'}${wikiContext ? `
+【参考知识 · 借鉴专业思路与贸大校内细节，按用户具体情况改写，不要整段照抄】${knowledgeContext || '暂无'}${wikiContext ? `
 
 【内部主题背景 · 仅供你组织思路，不要复述、不要改变对用户的共情】
 ${wikiContext}
@@ -983,20 +1189,21 @@ ${webContext}` : ''}
 ${description ? `补充描述：${description}` : ''}
 
 【回答要求】
-${campusSceneBlock ? `\n${campusSceneBlock}\n` : ''}
+${campusSceneBlock ? `\n${campusSceneBlock}\n` : ''}${campusAnchorBlock ? `\n${campusAnchorBlock}\n` : ''}
 - 以${tone}的语气，像辅导员面对面简短交流
 - 先共情疏导，再给建议；不做医疗诊断
 - 疏导部分注意：命名情绪、正常化感受、去病耻，不要只重复「我理解你的感受」
 - **禁止**以重复或复述用户原话作为开头（不要写「${question.slice(0, 30)}…」这类开场）
-- 若有参考知识，最多用一两句话概括，不要展开成多篇
+- 若【参考知识】里有具体校内细节（课程名、熄灯与作息、宿舍/校园场景），且和用户问题相关，必须在回答里自然带入 1–2 个，并据此调整建议；对不上就略过，不要硬塞
+- 借鉴参考知识的共情角度与分析层次（先接住情绪，再点出可能机制，最后给可执行的下一步），但要用自己的话贴合用户改写，不要原样复制、不要堆砌成多篇
 - 语气、敏感点和以前有用的做法要符合这个人。这轮没提到的旧事不要写进回答
 
 请直接开始回答（不要元话语、不用 Markdown 小标题堆砌）：`.trim();
 
-  // 调试：确认 campusSceneBlock 真的被注入到回答要求区
-  if (campusSceneBlock) {
-    console.log('[orchestrator] prompt head=', prompt.slice(0, 300));
-    console.log('[orchestrator] prompt tail=', prompt.slice(-400));
+  // 调试：确认校园锚点/场景块真的被注入到回答要求区
+  if (campusSceneBlock || campusAnchorBlock) {
+    console.log('[orchestrator] campusAnchor=', campusAnchorBlock ? 'yes' : 'no', 'blockLen=', campusAnchorBlock.length);
+    console.log('[orchestrator] prompt tail=', prompt.slice(-700));
   }
 
   let displaySimilarQuestions = filterSimilarQuestionsForDisplay(
@@ -1161,6 +1368,12 @@ ${answer}
   // 知识库原文来自论坛，模型偶尔会模仿“亲爱的楼楼/楼主你好”之类称呼；顺手把同一行的分点拆行
   answer = normalizeBulletLines(sanitizeForumStyle(answer));
 
+  // 兜底：命中校园问答却没有贸大细节时，补上相关的校内建议，保证“贸大特色”稳定出现
+  answer = ensureCampusSpecifics(answer, campusKnowledge, question);
+
+  // 字数兜底：正文控制在 450 字以内（模型偶发超长时按句号截断）
+  answer = clampAnswerLength(answer, 450);
+
   if (!answer.includes('不能替代医疗诊断')) {
     // ETHICS_FOOTER 自带 \n\n---\n，这里不要再补一条分隔线
     answer = answer.replace(/\n?-{3,}\s*$/, '').trim();
@@ -1309,7 +1522,6 @@ const generateAnswerWithContext = (
   intervention: { openingPhrase: string; closingPhrase: string; frameworkName: string; structureHint: string }
 ): string => {
   const empathyBlock = [
-    intervention.openingPhrase,
     `听到你说「${truncateSnippet(question, 80)}」，不少同学也会在类似情境里感到为难。你的感受很重要，也值得被认真看见。`,
     description ? `你提到：${truncateSnippet(description, 100)}。` : '',
     '愿意把这些讲出来本身就需要勇气，不必急着给自己贴标签或立刻找到完美答案。'
@@ -1324,9 +1536,12 @@ const generateAnswerWithContext = (
 
   const body = [
     empathyBlock,
-    `**${intervention.frameworkName}**${simplifyStructureHint(intervention.structureHint)}${refLine}`,
+    buildNaturalAdvice(intervention.structureHint),
+    refLine,
     intervention.closingPhrase
-  ].join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 
   return clampAnswerLength(normalizeAnswerStructure(body));
 };

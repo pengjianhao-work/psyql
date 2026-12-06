@@ -1,6 +1,6 @@
-﻿/**
- * 瓒嬪娍璇嶆潯瀛樺偍涓庢煡璇細trend_terms 琛ㄧ殑璇诲啓銆佸懆婊氬姩銆佹牸寮忓寲銆?
- * 鏁版嵁鐢?scripts/build-trend-digest.ts 姣忓懆鐢熸垚锛岃繖閲屽彧璐熻矗瀛樺彇銆?
+/**
+ * 趋势词条存储与查询：trend_terms 表的读写、周滚动、格式化。
+ * 数据由 scripts/build-trend-digest.ts 每周生成，这里只负责存取。
  */
 import { getDb } from '../../db/database';
 
@@ -16,7 +16,7 @@ export interface TrendTerm {
   status: string;
 }
 
-/** ISO 鍛ㄩ敭锛屽 2026-W46 */
+/** ISO 周键，如 2026-W46 */
 export function currentWeekKey(date = new Date()): string {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
   const day = d.getUTCDay() || 7;
@@ -35,7 +35,7 @@ export interface ExtractedTerm {
   heat?: number;
 }
 
-/** 鍐欏叆鏈懆璇嶆潯锛氬悓 term+kind 鍚堝苟鏇存柊锛屽叾浣欐爣璁颁负杩囨湡锛堜繚鐣?4 鍛ㄥ彲鍥炴煡锛夈€?*/
+/** 写入本周词条：同 term+kind 合并更新，其余标记为过期（保留 4 周可回查）。 */
 export function saveTrendTerms(terms: ExtractedTerm[], weekKey = currentWeekKey()): number {
   const db = getDb();
   const now = new Date().toISOString();
@@ -67,7 +67,7 @@ export function saveTrendTerms(terms: ExtractedTerm[], weekKey = currentWeekKey(
         now
       );
     }
-    // 4 鍛ㄦ病鍐嶅嚭鐜扮殑璇嶆潯褰掓。锛屾敞鍏ュ拰鏌ヨ鍙湅 active
+    // 4 周没再出现的词条归档，注入和查询只看 active
     const cutoff = new Date(Date.now() - 28 * 86400000).toISOString();
     db.prepare(`UPDATE trend_terms SET status = 'archived' WHERE status = 'active' AND updated_at < ?`).run(cutoff);
   });
@@ -75,7 +75,7 @@ export function saveTrendTerms(terms: ExtractedTerm[], weekKey = currentWeekKey(
   return terms.length;
 }
 
-/** 褰撳墠鏈夋晥璇嶆潯锛氫紭鍏堟湰鍛紝鎸夌儹搴︽帓搴忋€?*/
+/** 当前有效词条：优先本周，按热度排序。 */
 export function listActiveTrendTerms(limit = 8): TrendTerm[] {
   const db = getDb();
   const weekKey = currentWeekKey();
@@ -89,17 +89,17 @@ export function listActiveTrendTerms(limit = 8): TrendTerm[] {
     .all(weekKey, limit) as TrendTerm[];
 }
 
-/** prompt 娉ㄥ叆鐢細涓€琛屼竴鏉★紝鎺у埗鍦?~200 瀛椾互鍐呫€?*/
+/** prompt 注入用：一行一条，控制在 ~200 字以内。 */
 export function formatTrendContext(terms: TrendTerm[]): string {
   if (!terms.length) return '';
   const lines = terms
     .slice(0, 8)
-    .map((t) => `路 ${t.term}锛?{t.kind === 'slang' ? '娴佽璇? : '鏃朵簨'}锛夛細${t.explanation}`)
+    .map((t) => `· ${t.term}（${t.kind === 'slang' ? '流行语' : '时事'}）：${t.explanation}`)
     .join('\n');
-  return `鏈懆鏍″洯/缃戠粶鐑偣锛堜粎渚涗綘鐞嗚В璇锛屼笉瑕佺収鎼杩帮級锛歕n${lines}`;
+  return `本周校园/网络热点（仅供你理解语境，不要照搬复述）：\n${lines}`;
 }
 
-/** Agent 宸ュ叿 lookup_trend 鐢細鎸夎瘝/璇濋妯＄硦鍖归厤銆?*/
+/** Agent 工具 lookup_trend 用：按词/话题模糊匹配。 */
 export function lookupTrend(query: string, limit = 5): TrendTerm[] {
   const q = query.trim();
   if (!q) return [];
