@@ -33,9 +33,11 @@ export function shouldUseOllamaLlm(): boolean {
   return shouldUseLlm();
 }
 
-function resolveProviderPreference(): 'auto' | LlmProvider {
+type ProviderPreference = 'auto' | 'zhipu' | 'ollama' | 'local';
+
+function resolveProviderPreference(): ProviderPreference {
   const raw = (process.env.PSYQA_LLM_PROVIDER || 'auto').trim().toLowerCase();
-  if (raw === 'zhipu' || raw === 'ollama') return raw;
+  if (raw === 'zhipu' || raw === 'ollama' || raw === 'local') return raw;
   return 'auto';
 }
 
@@ -73,6 +75,9 @@ export async function isLlmAvailable(forceRefresh = false): Promise<boolean> {
   if (pref === 'ollama') {
     return isOllamaReady(forceRefresh);
   }
+  if (pref === 'local') {
+    return (await isOllamaReady(forceRefresh)) || (await isZhipuReady(forceRefresh));
+  }
 
   if (await isZhipuReady(forceRefresh)) return true;
   return isOllamaReady(forceRefresh);
@@ -87,6 +92,10 @@ export async function resolveActiveLlmProvider(forceRefresh = false): Promise<Ll
   }
   if (pref === 'ollama') {
     return (await isOllamaReady(forceRefresh)) ? 'ollama' : null;
+  }
+  if (pref === 'local') {
+    if (await isOllamaReady(forceRefresh)) return 'ollama';
+    return (await isZhipuReady(forceRefresh)) ? 'zhipu' : null;
   }
 
   if (await isZhipuReady(forceRefresh)) return 'zhipu';
@@ -147,10 +156,26 @@ export async function callLlmGenerate(
   if (!shouldUseLlm()) return null;
 
   const pref = options?.provider || resolveProviderPreference();
-  const tryZhipu = pref === 'zhipu' || (pref === 'auto' && isZhipuConfigured());
-  const tryOllama = pref === 'ollama' || pref === 'auto';
+  const preferLocal = pref === 'local';
+  const tryZhipu = pref === 'zhipu' || pref === 'local' || (pref === 'auto' && isZhipuConfigured());
+  const tryOllama = pref === 'ollama' || pref === 'local' || pref === 'auto';
 
   const run = async (): Promise<string | null> => {
+    if (preferLocal && tryOllama && process.env.PSYQA_SKIP_OLLAMA !== '1' && !isProviderCircuitOpen('ollama')) {
+      const text = await callOllamaGenerateOnly(prompt, {
+        model: options?.model,
+        temperature: options?.temperature,
+        maxTokens: options?.maxTokens,
+        timeoutMs: options?.timeoutMs
+      });
+      if (text) {
+        lastActiveProvider = 'ollama';
+        recordLlmSuccess('ollama');
+        return text;
+      }
+      recordLlmFailure('ollama');
+    }
+
     if (tryZhipu && !isProviderCircuitOpen('zhipu')) {
       const text = await callZhipuGenerate(prompt, {
         model: options?.model,
@@ -168,7 +193,7 @@ export async function callLlmGenerate(
       if (pref === 'zhipu') return null;
     }
 
-    if (tryOllama && process.env.PSYQA_SKIP_OLLAMA !== '1' && !isProviderCircuitOpen('ollama')) {
+    if (!preferLocal && tryOllama && process.env.PSYQA_SKIP_OLLAMA !== '1' && !isProviderCircuitOpen('ollama')) {
       const text = await callOllamaGenerateOnly(prompt, {
         model: options?.model,
         temperature: options?.temperature,
@@ -213,7 +238,26 @@ export async function callLlmGenerateStream(
   if (!shouldUseLlm()) return null;
 
   const pref = options?.provider || resolveProviderPreference();
-  const tryZhipu = pref === 'zhipu' || (pref === 'auto' && isZhipuConfigured());
+  const preferLocal = pref === 'local';
+  const tryZhipu = pref === 'zhipu' || pref === 'local' || (pref === 'auto' && isZhipuConfigured());
+  const tryOllama = pref === 'ollama' || pref === 'local' || pref === 'auto';
+
+  if (preferLocal && tryOllama && process.env.PSYQA_SKIP_OLLAMA !== '1' && !isProviderCircuitOpen('ollama')) {
+    const ollamaPrompt = options?.systemPrompt ? `${options.systemPrompt}\n\n${prompt}` : prompt;
+    const text = await callOllamaGenerateStream(ollamaPrompt, {
+      model: options?.model,
+      temperature: options?.temperature,
+      maxTokens: options?.maxTokens,
+      timeoutMs: options?.timeoutMs,
+      onToken: options?.onToken
+    });
+    if (text) {
+      lastActiveProvider = 'ollama';
+      recordLlmSuccess('ollama');
+      return text;
+    }
+    recordLlmFailure('ollama');
+  }
 
   if (tryZhipu && !isProviderCircuitOpen('zhipu')) {
     const text = await callZhipuGenerateStream(prompt, {
@@ -235,8 +279,7 @@ export async function callLlmGenerateStream(
     }
   }
 
-  const tryOllama = pref === 'ollama' || pref === 'auto';
-  if (tryOllama && process.env.PSYQA_SKIP_OLLAMA !== '1' && !isProviderCircuitOpen('ollama')) {
+  if (!preferLocal && tryOllama && process.env.PSYQA_SKIP_OLLAMA !== '1' && !isProviderCircuitOpen('ollama')) {
     const ollamaPrompt = options?.systemPrompt ? `${options.systemPrompt}\n\n${prompt}` : prompt;
     const text = await callOllamaGenerateStream(ollamaPrompt, {
       model: options?.model,
