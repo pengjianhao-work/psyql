@@ -79,16 +79,23 @@ export function computeTextRelevance(
 
 const QUERY_EXPANSIONS: Array<{ pattern: RegExp; terms: string[] }> = [
   { pattern: /没考好|考砸|考差|考糟|考失败|考不好/, terms: ['考试', '成绩', '考试焦虑', '学业压力', '失利'] },
-  { pattern: /考试|期末|挂科|补考/, terms: ['考试焦虑', '学业压力', '成绩'] },
+  { pattern: /考试|期末|期中|挂科|补考|重修|水课/, terms: ['考试焦虑', '学业压力', '成绩'] },
   { pattern: /学不进去|学不会|看不进/, terms: ['学习', '学业', '焦虑', '注意力'] },
-  { pattern: /失眠|睡不着/, terms: ['睡眠', '失眠', '焦虑'] },
+  // 课程名：校园问答中常以课程简称直接提问，扩到学业压力以提升心理类召回
+  { pattern: /高数|线代|概统|数分|计量|货银|四六级|听力|英语/, terms: ['学业压力', '考试焦虑', '学习'] },
+  { pattern: /绩点|gpa|保研/i, terms: ['学业压力', '自我否定', '焦虑'] },
+  { pattern: /pre(?![a-z])|ppt|论文|小组作业|组队|ddl/i, terms: ['学业压力', '拖延', '时间管理'] },
+  { pattern: /内耗|破防|emo|麻了|摆烂|躺平|好累|好烦|崩溃/i, terms: ['情绪低落', '情绪调节', '焦虑'] },
+  { pattern: /社恐|不敢说话|当众/, terms: ['社交焦虑', '人际'] },
+  { pattern: /失眠|睡不着|熬夜|通宵|作息/, terms: ['睡眠', '焦虑'] },
   { pattern: /宿舍|室友/, terms: ['宿舍关系', '人际', '边界'] },
   { pattern: /失恋|分手|暗恋/, terms: ['恋爱', '感情', '失恋'] },
-  { pattern: /父母|家里|家人/, terms: ['家庭', '亲子', '沟通'] },
+  { pattern: /npy|crush/i, terms: ['恋爱', '感情'] },
+  { pattern: /父母|家里|家人|想家|异地|回家/, terms: ['家庭', '亲子', '沟通', '孤独'] },
   { pattern: /焦虑|紧张|担心/, terms: ['焦虑', '压力', '情绪调节'] },
   { pattern: /抑郁|低落|难过|不开心/, terms: ['情绪低落', '抑郁情绪', '自我否定'] },
   { pattern: /孤独|没人理解|没朋友/, terms: ['孤独', '人际', '陪伴'] },
-  { pattern: /考研|就业|未来|迷茫/, terms: ['职业未来', '考研', '迷茫'] }
+  { pattern: /考研|就业|实习|简历|面试|未来|迷茫/, terms: ['职业未来', '考研', '迷茫'] }
 ];
 
 export function expandQueryTerms(query: string): string {
