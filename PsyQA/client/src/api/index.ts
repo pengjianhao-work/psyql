@@ -437,6 +437,28 @@ export interface MemoryCenterDialogItem extends MemoryCenterItem {
   linkedEvents?: number;
 }
 
+export interface NarrativeSection {
+  heading: string;
+  body: string;
+  sourceRefs: string[];
+}
+
+export interface NarrativeVersion {
+  id: string;
+  userId: string;
+  pageId: string;
+  version: number;
+  title: string;
+  sections: NarrativeSection[];
+  sourceIds: string[];
+  sourceFingerprint: string;
+  status: 'draft' | 'confirmed' | 'hidden';
+  stale: boolean;
+  error: string;
+  createdAt: string;
+  confirmedAt: string | null;
+}
+
 export interface StudentMemoryCenterDataV2 {
   managementAvailable: boolean;
   settings: { paused: boolean; revision: number; portraitState: 'dirty' | 'ready' };
@@ -444,10 +466,38 @@ export interface StudentMemoryCenterDataV2 {
   facts: MemoryCenterFact[];
   events: MemoryCenterEvent[];
   themePages: MemoryCenterThemePage[];
+  narrativeOverview?: Record<string, { version: number; status: string; stale: boolean; title: string }>;
   dialogs: MemoryCenterDialogItem[];
   wikis: MemoryCenterWiki[];
   wikiTotal: number;
   pendingCleanup: Array<{ id: string; status: 'edited' | 'deleted' }>;
+}
+
+export async function generateNarrative(
+  userId: string,
+  pageId: string
+): Promise<{ version: NarrativeVersion; skipped: boolean }> {
+  const { data } = await api.post(`/memory-center/theme-pages/${encodeURIComponent(pageId)}/generate-narrative`, { userId });
+  return data;
+}
+
+export async function fetchNarrativeVersions(userId: string, pageId: string): Promise<{ versions: NarrativeVersion[] }> {
+  const { data } = await api.get(`/memory-center/theme-pages/${encodeURIComponent(pageId)}/narrative-versions`, { params: { userId } });
+  return data;
+}
+
+export async function confirmNarrative(userId: string, versionId: string): Promise<{ version: NarrativeVersion }> {
+  const { data } = await api.post(`/memory-center/narrative-versions/${encodeURIComponent(versionId)}/confirm`, { userId });
+  return data;
+}
+
+export async function hideNarrative(userId: string, versionId: string): Promise<void> {
+  await api.post(`/memory-center/narrative-versions/${encodeURIComponent(versionId)}/hide`, { userId });
+}
+
+export async function rollbackNarrative(userId: string, pageId: string, version: number): Promise<{ version: NarrativeVersion }> {
+  const { data } = await api.post(`/memory-center/theme-pages/${encodeURIComponent(pageId)}/narrative-rollback`, { userId, version });
+  return data;
 }
 
 export async function fetchStudentMemoryCenterV2(userId: string): Promise<StudentMemoryCenterDataV2> {

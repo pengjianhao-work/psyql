@@ -20,10 +20,19 @@ function expandWithSynonyms(text: string): string {
   return expanded;
 }
 
-/** 用户原话与目标文本是否共享足够长的中文片段（避免仅因泛化词命中） */
-export function hasDirectTopicOverlap(query: string, target: string, minChars = 2): boolean {
-  const q = expandWithSynonyms(query.replace(/[^\u4e00-\u9fa5]/g, '').trim());
-  const t = expandWithSynonyms(target.replace(/[^\u4e00-\u9fa5]/g, ''));
+/** 中文剥离 + 同义扩展后的文本，供 hasDirectTopicOverlapPrepared 复用（目标侧可预计算） */
+export function prepareTopicOverlapText(text: string): string {
+  return expandWithSynonyms(text.replace(/[^\u4e00-\u9fa5]/g, ''));
+}
+
+/** 与 hasDirectTopicOverlap 判定逻辑一致，但入参为 prepareTopicOverlapText 预处理后的串 */
+export function hasDirectTopicOverlapPrepared(
+  preparedQuery: string,
+  preparedTarget: string,
+  minChars = 2
+): boolean {
+  const q = preparedQuery;
+  const t = preparedTarget;
   if (q.length < minChars || !t) return false;
 
   const maxLen = Math.min(8, q.length);
@@ -33,6 +42,13 @@ export function hasDirectTopicOverlap(query: string, target: string, minChars = 
     }
   }
   return false;
+}
+
+/** 用户原话与目标文本是否共享足够长的中文片段（避免仅因泛化词命中） */
+export function hasDirectTopicOverlap(query: string, target: string, minChars = 2): boolean {
+  const q = expandWithSynonyms(query.replace(/[^\u4e00-\u9fa5]/g, '').trim());
+  const t = expandWithSynonyms(target.replace(/[^\u4e00-\u9fa5]/g, ''));
+  return hasDirectTopicOverlapPrepared(q, t, minChars);
 }
 
 const MIN_DISPLAY_SIMILAR_SCORE = 7;

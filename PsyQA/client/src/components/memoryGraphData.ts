@@ -16,7 +16,7 @@ export const MEMORY_GROUP_COLORS: Record<MemoryGroupKey, { main: string; soft: s
 
 export interface MemoryGraphNode {
   id: string;
-  kind: 'core' | 'memory' | 'wiki';
+  kind: 'core' | 'memory' | 'wiki' | 'theme';
   label: string;
   sublabel: string;
   group: MemoryGroupKey | 'core' | 'wiki';
@@ -66,6 +66,23 @@ export const WIKI_CATEGORY_LABELS: Record<string, string> = {
   trauma: '创伤与复原'
 };
 
+const GROUP_ANGLES: Record<MemoryGroupKey, number> = {
+  current: Math.PI * 0.18,
+  methods: Math.PI * 0.68,
+  preference: -Math.PI * 0.82,
+  relationships: -Math.PI * 0.32
+};
+
+const WIKI_GROUP_BY_CATEGORY: Record<string, MemoryGroupKey> = Object.entries(WIKI_TOPIC_BY_GROUP).reduce(
+  (acc, [group, categories]) => {
+    categories.forEach((category) => {
+      if (!acc[category]) acc[category] = group as MemoryGroupKey;
+    });
+    return acc;
+  },
+  {} as Record<string, MemoryGroupKey>
+);
+
 export function wikiCategoryLabel(category: string): string {
   return WIKI_CATEGORY_LABELS[category] || '心理科普';
 }
@@ -89,30 +106,38 @@ export function matchesWikiFilter(filter: MemoryFilterKey): boolean {
 }
 
 function memoryLabel(item: MemoryCenterItem): string {
-  if (item.sensitivity === 'sensitive' || !item.topicHint) {
-    return item.kind === 'fact' ? '沉淀记忆' : '对话记忆';
+  const category = item.categories.map((c) => MEMORY_CATEGORY_LABELS[c]).find(Boolean);
+  if (item.sensitivity === 'sensitive') {
+    const prefix = item.kind === 'fact' ? '沉淀' : '对话';
+    return category ? `${prefix} · ${category}` : (item.kind === 'fact' ? '受保护沉淀' : '受保护对话');
   }
-  return item.topicHint;
+  if (item.topicHint) return item.topicHint;
+  const prefix = item.kind === 'fact' ? '沉淀' : '对话';
+  return category ? `${prefix} · ${category}` : (item.kind === 'fact' ? '沉淀记忆' : '对话记忆');
 }
 
-function memoryPosition(index: number): [number, number, number] {
-  const angle = index * Math.PI * (3 - Math.sqrt(5));
-  const band = index % 4;
-  const radius = 3.95 + band * 0.58;
-  const verticalBand = ((index * 7) % 9) - 4;
-  const y = verticalBand * 0.62 + (band % 2 ? 0.24 : -0.18);
-  const depthWave = Math.sin(index * 1.37) * 0.38;
-  return [Math.cos(angle) * radius, y, Math.sin(angle) * radius * 0.82 + depthWave];
+function memoryPosition(group: MemoryGroupKey, slot: number, totalInGroup: number): [number, number, number] {
+  const center = GROUP_ANGLES[group];
+  const spread = Math.min(1.08, 0.34 + totalInGroup * 0.11);
+  const ratio = totalInGroup <= 1 ? 0 : slot / (totalInGroup - 1) - 0.5;
+  const angle = center + ratio * spread + Math.sin(slot * 2.3) * 0.08;
+  const band = slot % 3;
+  const radius = 3.55 + band * 0.72 + ((slot % 2) * 0.18);
+  const y = (((slot * 5) % 7) - 3) * 0.48 + (group === 'current' || group === 'preference' ? 0.25 : -0.2);
+  const depthWave = Math.cos(slot * 1.47) * 0.28;
+  return [Math.cos(angle) * radius, y, Math.sin(angle) * radius * 0.84 + depthWave];
 }
 
-function wikiPosition(index: number): [number, number, number] {
-  const angle = index * Math.PI * (3 - Math.sqrt(5)) + 0.55;
-  const band = index % 3;
-  const radius = 6.7 + band * 0.68;
-  const verticalBand = ((index * 5) % 11) - 5;
-  const y = verticalBand * 0.52;
-  const depthWave = Math.sin(index * 1.61 + 0.4) * 0.45;
-  return [Math.cos(angle) * radius, y, Math.sin(angle) * radius * 0.68 + depthWave];
+function wikiPosition(wiki: MemoryCenterWiki, slot: number, totalInGroup: number, group: MemoryGroupKey): [number, number, number] {
+  const center = GROUP_ANGLES[group];
+  const spread = Math.min(1.16, 0.38 + totalInGroup * 0.12);
+  const ratio = totalInGroup <= 1 ? 0 : slot / (totalInGroup - 1) - 0.5;
+  const angle = center + ratio * spread + (wiki.slug.length % 3 - 1) * 0.09;
+  const band = slot % 3;
+  const radius = 6.75 + band * 0.68;
+  const y = (((slot * 3) % 7) - 3) * 0.44;
+  const depthWave = Math.sin(slot * 1.53 + 0.3) * 0.34;
+  return [Math.cos(angle) * radius, y, Math.sin(angle) * radius * 0.74 + depthWave];
 }
 
 function topicReason(node: MemoryGraphNode, wiki: MemoryCenterWiki): string {
@@ -137,11 +162,16 @@ export function buildMemoryGraph(memories: MemoryCenterItem[], wikis: MemoryCent
   }];
   const edges: MemoryGraphEdge[] = [];
 
-  visibleMemories.forEach((item, index) => {
+  const memoryCounts: Record<MemoryGroupKey, number> = { current: 0, methods: 0, preference: 0, relationships: 0 };
+  const memoryGroupTotals: Record<MemoryGroupKey, number> = { current: 0, methods: 0, preference: 0, relationships: 0 };
+  visibleMemories.forEach((item) => { memoryGroupTotals[memoryGroup(item)] += 1; });
+
+  visibleMemories.forEach((item) => {
     const group = memoryGroup(item);
+    const slot = memoryCounts[group]++;
     const node: MemoryGraphNode = {
       id: item.id, kind: 'memory', label: memoryLabel(item), sublabel: item.sourceDate.slice(5, 16), group,
-      position: memoryPosition(index),
+      position: memoryPosition(group, slot, memoryGroupTotals[group]),
       reason: `真实归属关系：这条记录属于当前学生账号，按已有话题标签归入「${MEMORY_FILTER_LABELS[group]}」。已保存不等于已确认。`,
       item
     };
@@ -149,9 +179,36 @@ export function buildMemoryGraph(memories: MemoryCenterItem[], wikis: MemoryCent
     edges.push({ id: `own:${item.id}`, source: 'core-me', target: item.id, kind: 'ownership', verified: true, reason: node.reason });
   });
 
-  visibleWikis.forEach((wiki, index) => {
+  const groupKeys: MemoryGroupKey[] = ['current', 'methods', 'preference', 'relationships'];
+  groupKeys.forEach((group) => {
+    const count = memoryGroupTotals[group];
+    if (!count) return;
+    const angle = GROUP_ANGLES[group];
     nodes.push({
-      id: `wiki:${wiki.slug}`, kind: 'wiki', label: wiki.title, sublabel: wikiCategoryLabel(wiki.category), group: 'wiki', position: wikiPosition(index),
+      id: `theme:${group}`, kind: 'theme',
+      label: MEMORY_FILTER_LABELS[group],
+      sublabel: `${count} 条记忆 · 点击进入`,
+      group,
+      position: [Math.cos(angle) * 5.7, 0.32, Math.sin(angle) * 5.7 * 0.84],
+      reason: `主题枢纽：归入「${MEMORY_FILTER_LABELS[group]}」的 ${count} 条真实记忆。点击进入该主题分支，再逐层查看每条对话。`
+    });
+    edges.push({
+      id: `hub:${group}`, source: 'core-me', target: `theme:${group}`, kind: 'ownership', verified: true,
+      reason: `主题归属：「${MEMORY_FILTER_LABELS[group]}」是你的一个记忆主题分支。`
+    });
+  });
+  const wikiGroupOf = (wiki: MemoryCenterWiki, index: number): MemoryGroupKey =>
+    WIKI_GROUP_BY_CATEGORY[wiki.category] || groupKeys[index % groupKeys.length];
+  const wikiCounts: Record<MemoryGroupKey, number> = { current: 0, methods: 0, preference: 0, relationships: 0 };
+  const wikiTotals: Record<MemoryGroupKey, number> = { current: 0, methods: 0, preference: 0, relationships: 0 };
+  visibleWikis.forEach((wiki, index) => { wikiTotals[wikiGroupOf(wiki, index)] += 1; });
+
+  visibleWikis.forEach((wiki, index) => {
+    const group = wikiGroupOf(wiki, index);
+    const slot = wikiCounts[group]++;
+    nodes.push({
+      id: `wiki:${wiki.slug}`, kind: 'wiki', label: wiki.title, sublabel: wikiCategoryLabel(wiki.category), group: 'wiki',
+      position: wikiPosition(wiki, slot, wikiTotals[group], group),
       reason: '已发布知识条目。它出现在星图中外环，不代表你曾阅读、引用或使用它。', wiki
     });
   });

@@ -2,6 +2,9 @@ import * as fs from 'fs';
 import {
   buildRetrievalQuery,
   computeTextRelevance,
+  computeTextRelevanceWithFeatures,
+  buildRelevanceTargetFeatures,
+  type RelevanceTargetFeatures,
   extractChineseNGrams,
   preprocessText
 } from '../../utils/textProcessor';
@@ -20,6 +23,8 @@ export interface KnowledgeTags {
 }
 
 export interface KnowledgeItem {
+  /** 知识库文档 id：合并排序全程透传，不得丢失（工程第 8 条） */
+  id?: string;
   question: string;
   answer: string;
   tags?: KnowledgeTags;
@@ -54,9 +59,15 @@ function retrieveKnowledgeUncached(
 ): KnowledgeItem[] {
   if (knowledgeBase.length === 0) return [];
 
-  const scoredItems = knowledgeBase.map((item) => ({
+  let scanFeaturesArr = knowledgeFeaturesCache.get(knowledgeBase);
+  if (!scanFeaturesArr) {
+    scanFeaturesArr = knowledgeBase.map((item) => buildKnowledgeScanFeatures(item));
+    knowledgeFeaturesCache.set(knowledgeBase, scanFeaturesArr);
+  }
+
+  const scoredItems = knowledgeBase.map((item, idx) => ({
     ...item,
-    score: scoreKnowledgeItem(query, item, { problemCategory, emotion })
+    score: scoreKnowledgeItemWithFeatures(query, item, scanFeaturesArr[idx], { problemCategory, emotion })
   }));
 
   const filtered = filterByRelativeScore(scoredItems, MIN_KNOWLEDGE_SCORE);
@@ -144,20 +155,34 @@ function tagBoost(
   return boost;
 }
 
-export function scoreKnowledgeItem(
+export interface KnowledgeScanFeatures {
+  relevance: RelevanceTargetFeatures;
+  combinedText: string;
+}
+
+/** 按 knowledgeBase 数组对象缓存条目级预计算特征；reloadKnowledgeBase 重载后自动失效重建 */
+const knowledgeFeaturesCache = new WeakMap<KnowledgeItem[], KnowledgeScanFeatures[]>();
+
+const buildKnowledgeScanFeatures = (item: KnowledgeItem): KnowledgeScanFeatures => ({
+  relevance: buildRelevanceTargetFeatures(item.question, item.answer),
+  combinedText: preprocessText(`${item.question} ${item.answer}`)
+});
+
+function scoreKnowledgeItemWithFeatures(
   query: string,
   item: KnowledgeItem,
+  scanFeatures: KnowledgeScanFeatures,
   options?: {
     problemCategory?: ProblemCategory;
     emotion?: EmotionType;
     vectorSimilarity?: number;
   }
 ): number {
-  let score = computeTextRelevance(query, item.question, item.answer);
+  let score = computeTextRelevanceWithFeatures(query, scanFeatures.relevance);
 
   if (options?.problemCategory && options.problemCategory !== 'other') {
     const { score: catScore } = scoreKeywordMatches(
-      preprocessText(`${item.question} ${item.answer}`),
+      scanFeatures.combinedText,
       PROBLEM_KEYWORDS[options.problemCategory] || []
     );
     score += catScore * 0.8;
@@ -183,6 +208,18 @@ export function scoreKnowledgeItem(
   );
 
   return score;
+}
+
+function scoreKnowledgeItem(
+  query: string,
+  item: KnowledgeItem,
+  options?: {
+    problemCategory?: ProblemCategory;
+    emotion?: EmotionType;
+    vectorSimilarity?: number;
+  }
+): number {
+  return scoreKnowledgeItemWithFeatures(query, item, buildKnowledgeScanFeatures(item), options);
 }
 
 function filterByRelativeScore<T extends { score: number }>(items: T[], minAbsolute: number): T[] {
@@ -268,7 +305,7 @@ export function mergeRankedReferences(
   }
 
   for (const result of vectorResults) {
-    const item: KnowledgeItem = { question: result.question, answer: polishKnowledgeAnswer(result.answer) };
+    const item: KnowledgeItem = { id: result.id, question: result.question, answer: polishKnowledgeAnswer(result.answer) };
     const score = scoreKnowledgeItem(query, item, {
       problemCategory,
       emotion,
@@ -312,14 +349,16 @@ export function mergeRankedReferencesRRF(
   });
 
   vectorResults.forEach((result, rank) => {
-    const item: KnowledgeItem = {
-      question: result.question,
-      answer: polishKnowledgeAnswer(result.answer)
-    };
-    const key = item.question.slice(0, 80);
+    const key = result.question.slice(0, 80);
     const rrf = 1 / (RRF_K + rank + 1);
     const vecBoost = result.similarity * 0.25;
     const prev = scores.get(key);
+    const item: KnowledgeItem = {
+      ...(prev?.item ?? {}),
+      id: result.id,
+      question: result.question,
+      answer: polishKnowledgeAnswer(result.answer)
+    };
     const total = (prev?.score ?? 0) + rrf + vecBoost;
     scores.set(key, { item, score: total });
   });

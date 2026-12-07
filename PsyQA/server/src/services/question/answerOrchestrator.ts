@@ -210,10 +210,22 @@ function normalizeQuestionKey(question: string): string {
   return question.trim().replace(/\s+/g, '');
 }
 
+let lastRepeatSweep = 0;
+
+/** 定期清理超出重复窗口的条目，避免长运行无界增长 */
+function sweepRecentQuestionAsks(now: number): void {
+  if (now - lastRepeatSweep < 10 * 60 * 1000) return;
+  lastRepeatSweep = now;
+  for (const [key, value] of recentQuestionAsks) {
+    if (now - value.lastAt > QUESTION_REPEAT_WINDOW_MS) recentQuestionAsks.delete(key);
+  }
+}
+
 /** 同一用户重复问相同问题时递增；用于跳过缓存并提示换表述 */
 function trackQuestionRepeat(userId: string, question: string): number {
   const key = `${userId}:${normalizeQuestionKey(question)}`;
   const now = Date.now();
+  sweepRecentQuestionAsks(now);
   const prev = recentQuestionAsks.get(key);
   if (!prev || now - prev.lastAt > QUESTION_REPEAT_WINDOW_MS) {
     recentQuestionAsks.set(key, { count: 1, lastAt: now });

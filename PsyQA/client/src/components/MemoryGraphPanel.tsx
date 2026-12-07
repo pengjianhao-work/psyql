@@ -13,7 +13,7 @@ class GraphBoundary extends React.Component<{ children: React.ReactNode; onFallb
 
 export const MemoryGraphPanel: React.FC<{
   memories: MemoryCenterItem[]; wikis: MemoryCenterWiki[];
-  filter: MemoryFilterKey; query: string; focusNodeId?: string | null; focusKey?: number;
+  filter: MemoryFilterKey; query: string; focusNodeId?: string | null; focusKey?: number; selectedNodeId?: string | null;
   onSelect: (node: MemoryGraphNode) => void; onFallback: () => void;
 }> = (props) => <GraphBoundary onFallback={props.onFallback}>
   <Suspense fallback={<div className="memory-graph-loading" role="status"><span />正在加载星图，列表视图随时可用…</div>}><StarGraph {...props} /></Suspense>

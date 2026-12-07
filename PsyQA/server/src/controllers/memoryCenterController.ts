@@ -15,6 +15,15 @@ import {
   projectThemePages,
   updateThemePage
 } from '../services/user/memoryThemePageService';
+import {
+  confirmNarrativeVersion,
+  generateNarrativeDraft,
+  getNarrativeOverview,
+  hideNarrativeVersion,
+  listNarrativeVersions,
+  markNarrativesDirtyForSources,
+  rollbackNarrative
+} from '../services/user/memoryNarrativeService';
 import type { L2EventStatus } from '../types/memoryCenter';
 
 function settings(userId: string) {
@@ -131,6 +140,7 @@ export function getStudentMemoryCenterV2(req: AuthRequest, res: Response): void 
         }))
       : [],
     themePages,
+    narrativeOverview: managementAvailable ? getNarrativeOverview(userId) : {},
     dialogs: memories.filter((m) => m.kind === 'dialog').map((m) => ({
       ...m,
       linkedFacts: allFacts.filter((f) => f.sourceDialogTimes.includes(m.id.slice(7))).length,
@@ -182,6 +192,7 @@ export const patchMemoryEvent = memoryAction((req, userId) => {
     status
   });
   if (!event) throw new MemoryAccessError(404, '事件不存在或已删除');
+  markNarrativesDirtyForSources(userId, [`event:${eventId(req)}`]);
   return event;
 });
 
@@ -191,6 +202,7 @@ export const deleteMemoryEvent = memoryAction((req, userId) => {
   // 可选：同时删除调用方点名的关联事实（默认只删事件）
   const factIds = Array.isArray(req.body?.factIds) ? req.body.factIds.filter((f: unknown) => typeof f === 'string') : [];
   for (const fid of factIds) deleteUserFact(userId, fid);
+  markNarrativesDirtyForSources(userId, [`event:${id}`, ...factIds.map((fid: string) => `fact:${fid}`)]);
   return { ok: true, deletedFacts: factIds.length };
 });
 
@@ -223,16 +235,19 @@ export const patchMemoryFact = memoryAction((req, userId) => {
       category: typeof body.category === 'string' ? body.category : undefined
     });
     if (!result) throw new MemoryAccessError(404, '事实不存在或已删除');
+    markNarrativesDirtyForSources(userId, [`fact:${factId(req)}`]);
     return result;
   }
   const status = FACT_STATUSES.has(body.status) ? body.status : undefined;
   const fact = updateUserFact(userId, factId(req), { status });
   if (!fact) throw new MemoryAccessError(404, '事实不存在或已删除');
+  markNarrativesDirtyForSources(userId, [`fact:${factId(req)}`]);
   return fact;
 });
 
 export const deleteMemoryFact = memoryAction((req, userId) => {
   if (!deleteUserFact(userId, factId(req))) throw new MemoryAccessError(404, '事实不存在或已删除');
+  markNarrativesDirtyForSources(userId, [`fact:${factId(req)}`]);
   return { ok: true };
 });
 
@@ -336,4 +351,49 @@ export const postMemoryFact = memoryAction((req, userId) => {
   );
   if (!fact) throw new MemoryAccessError(400, '事实内容无效');
   return fact;
+});
+
+// ---- M4+ 叙事页（LLM Wiki 化：只展示不进 prompt，用户本人审核） ----
+
+function narrativeVersionId(req: AuthRequest): string {
+  const id = req.params?.vid ?? req.body?.versionId;
+  if (typeof id !== 'string' || !id || id.length > 120) throw new MemoryAccessError(400, '无效的叙事版本条目');
+  return id;
+}
+
+export const postGenerateNarrative = memoryAction(async (req, userId) => {
+  const result = await generateNarrativeDraft(userId, themePageId(req));
+  if (!result.version) throw new MemoryAccessError(400, result.error ?? '生成失败');
+  return { version: result.version, skipped: result.skipped === true };
+});
+
+export function getNarrativeVersionsHandler(req: AuthRequest, res: Response): void {
+  const userId = resolveStudentUserId(req, res, req.query.userId);
+  if (!userId) return;
+  res.setHeader('Cache-Control', 'no-store, private');
+  const pageId = typeof req.params?.id === 'string' ? req.params.id : '';
+  if (!pageId) {
+    res.status(400).json({ error: '无效的主题页条目' });
+    return;
+  }
+  res.json({ versions: listNarrativeVersions(userId, pageId) });
+}
+
+export const postConfirmNarrative = memoryAction((req, userId) => {
+  const version = confirmNarrativeVersion(userId, narrativeVersionId(req));
+  if (!version) throw new MemoryAccessError(404, '叙事版本不存在或已非草稿');
+  return { version };
+});
+
+export const postHideNarrative = memoryAction((req, userId) => {
+  if (!hideNarrativeVersion(userId, narrativeVersionId(req))) throw new MemoryAccessError(404, '叙事版本不存在');
+  return { ok: true };
+});
+
+export const postRollbackNarrative = memoryAction((req, userId) => {
+  const targetVersion = Number(req.body?.version);
+  if (!Number.isInteger(targetVersion) || targetVersion < 1) throw new MemoryAccessError(400, '请指定要回滚的版本号');
+  const version = rollbackNarrative(userId, themePageId(req), targetVersion);
+  if (!version) throw new MemoryAccessError(404, '目标版本不存在');
+  return { version };
 });

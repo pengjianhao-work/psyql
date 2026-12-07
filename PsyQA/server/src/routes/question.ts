@@ -122,6 +122,8 @@ import { getStudentMemoryCenter, postRevealMemory, patchStudentMemory, deleteStu
   postConfirmEvent, postExcludeEvent, postConfirmFact, postMuteFact,
   getThemePagesHandler, postThemePage, patchThemePage, deleteThemePageHandler,
   postConfirmThemePage, postHideThemePage, getTimelineHandler, postMemoryFact,
+  postGenerateNarrative, getNarrativeVersionsHandler, postConfirmNarrative,
+  postHideNarrative, postRollbackNarrative,
   patchMemoryFact as patchMemoryFactV2, deleteMemoryFact as deleteMemoryFactV2 } from '../controllers/memoryCenterController';
 
 const studentApi = [requireStudentAccess, assertSelfUserId] as const;
@@ -171,6 +173,11 @@ questionRouter.patch('/memory-center/theme-pages/:id', ...studentApi, patchTheme
 questionRouter.delete('/memory-center/theme-pages/:id', ...studentApi, deleteThemePageHandler);
 questionRouter.post('/memory-center/theme-pages/:id/confirm', ...studentApi, postConfirmThemePage);
 questionRouter.post('/memory-center/theme-pages/:id/hide', ...studentApi, postHideThemePage);
+questionRouter.post('/memory-center/theme-pages/:id/generate-narrative', ...studentApi, postGenerateNarrative);
+questionRouter.get('/memory-center/theme-pages/:id/narrative-versions', ...studentApi, getNarrativeVersionsHandler);
+questionRouter.post('/memory-center/theme-pages/:id/narrative-rollback', ...studentApi, postRollbackNarrative);
+questionRouter.post('/memory-center/narrative-versions/:vid/confirm', ...studentApi, postConfirmNarrative);
+questionRouter.post('/memory-center/narrative-versions/:vid/hide', ...studentApi, postHideNarrative);
 questionRouter.get('/memory-center/timeline', ...studentApi, getTimelineHandler);
 questionRouter.get('/agent-memories', ...studentApi, listUserAgentMemoriesHandler);
 questionRouter.delete('/agent-memory', ...studentApi, deleteUserAgentMemoryHandler);

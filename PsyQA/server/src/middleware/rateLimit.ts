@@ -6,6 +6,16 @@ interface Bucket {
 }
 
 const buckets = new Map<string, Bucket>();
+let lastSweep = 0;
+
+/** 定期清扫过期 bucket，避免长运行时内存无界增长 */
+function sweepExpiredBuckets(now: number): void {
+  if (now - lastSweep < 60_000) return;
+  lastSweep = now;
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
+  }
+}
 
 export function createRateLimiter(
   maxAttempts: number,
@@ -15,6 +25,7 @@ export function createRateLimiter(
   return (req: Request, res: Response, next: NextFunction): void => {
     const key = keyFn ? keyFn(req) : `${req.ip || 'unknown'}:${req.path}`;
     const now = Date.now();
+    sweepExpiredBuckets(now);
     let bucket = buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
       bucket = { count: 0, resetAt: now + windowMs };
