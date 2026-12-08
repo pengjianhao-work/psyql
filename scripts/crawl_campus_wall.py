@@ -7,6 +7,7 @@ PowerShell 示例：
   $env:YSXY_COOKIE = 'ys_ysxy_sess=你的会话值'
   python scripts/crawl_campus_wall.py --max-pages 5
   python scripts/crawl_campus_wall.py --start-page 1 --max-pages 1  # 增量抓首页
+  python scripts/crawl_campus_wall.py --with-comments --max-posts 20  # 补抓帖子评论
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from getpass import getpass
 from pathlib import Path
 
 API_URL = "https://ys.qimiaoyuanfen.com/article/article/lists"
+DETAIL_URL = "https://ys.qimiaoyuanfen.com/article/article/info"
 SOURCE = "yunshang_xiaoyouquan"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO_ROOT / "PsyQA" / "server" / "data" / "campus_wall" / "campus_wall.db"
@@ -78,6 +80,13 @@ def normalize_post(item: dict) -> dict | None:
     }
 
 
+def ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
+    """半迁移库补列：列已存在时跳过，避免重复 ALTER 报错。"""
+    columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in columns:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
+
+
 def open_db(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
@@ -105,8 +114,24 @@ def open_db(path: Path) -> sqlite3.Connection:
             next_page INTEGER NOT NULL,
             updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS campus_comments (
+            id TEXT PRIMARY KEY,
+            post_id TEXT NOT NULL,
+            parent_id TEXT,
+            content TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            user_type TEXT,
+            is_official INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT,
+            stars INTEGER NOT NULL DEFAULT 0,
+            fetched_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_campus_comments_post
+            ON campus_comments(post_id);
         """
     )
+    ensure_column(conn, "campus_posts", "comments_fetched_at", "comments_fetched_at TEXT")
+    conn.commit()
     return conn
 
 
@@ -134,11 +159,11 @@ def save_posts(conn: sqlite3.Connection, posts: list[dict]) -> None:
     conn.commit()
 
 
-def fetch_page(page: int, page_size: int, cookie: str) -> dict:
-    body = json.dumps({"page": page, "pageSize": page_size}).encode("utf-8")
+def post_json(url: str, body: dict, cookie: str) -> dict:
+    payload_bytes = json.dumps(body).encode("utf-8")
     request = urllib.request.Request(
-        API_URL,
-        data=body,
+        url,
+        data=payload_bytes,
         method="POST",
         headers={
             "Content-Type": "application/json",
@@ -168,6 +193,15 @@ def fetch_page(page: int, page_size: int, cookie: str) -> dict:
     raise RuntimeError("请求重试后仍失败")
 
 
+def fetch_page(page: int, page_size: int, cookie: str) -> dict:
+    return post_json(API_URL, {"page": page, "pageSize": page_size}, cookie)
+
+
+def fetch_detail(post_id: str, cookie: str) -> dict:
+    payload = post_json(DETAIL_URL, {"from_type": 1, "id": post_id}, cookie)
+    return payload.get("data") or {}
+
+
 def next_saved_page(conn: sqlite3.Connection) -> int:
     row = conn.execute(
         "SELECT next_page FROM crawl_state WHERE source = ?", (SOURCE,)
@@ -195,6 +229,93 @@ def export_csv(conn: sqlite3.Connection, target: Path) -> int:
     return len(rows)
 
 
+def normalize_comment(item: dict, post_id: str, parent_id: str | None) -> dict | None:
+    comment_id = str(item.get("id") or "").strip()
+    content = scrub_text(str(item.get("detail") or ""))
+    if not comment_id or not content:
+        return None
+    reply_to = str(item.get("reply_comment_id") or "0")
+    top_id = str(item.get("top_comment_id") or "0")
+    return {
+        "id": comment_id,
+        "post_id": post_id,
+        "parent_id": parent_id or (reply_to if reply_to != "0" else top_id if top_id != "0" else None),
+        "content": content,
+        "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        "user_type": str(item.get("user_type_label") or item.get("user_type") or ""),
+        "is_official": 1 if str(item.get("is_official")) == "1" else 0,
+        "created_at": str(item.get("create_time") or ""),
+        "stars": as_int(item.get("count_star")),
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def save_comments(conn: sqlite3.Connection, comments: list[dict]) -> None:
+    conn.executemany(
+        """
+        INSERT INTO campus_comments (
+            id, post_id, parent_id, content, content_hash,
+            user_type, is_official, created_at, stars, fetched_at
+        ) VALUES (
+            :id, :post_id, :parent_id, :content, :content_hash,
+            :user_type, :is_official, :created_at, :stars, :fetched_at
+        )
+        ON CONFLICT(id) DO UPDATE SET
+            content = excluded.content,
+            content_hash = excluded.content_hash,
+            stars = excluded.stars,
+            fetched_at = excluded.fetched_at
+        """,
+        comments,
+    )
+    conn.commit()
+
+
+def crawl_comments(conn: sqlite3.Connection, cookie: str, args: argparse.Namespace) -> int:
+    """按 posts.comments 倒序补抓评论；只存评论正文与类型，不存昵称和头像。"""
+    rows = conn.execute(
+        """
+        SELECT id, comments FROM campus_posts
+        WHERE comments > 0 AND comments_fetched_at IS NULL
+        ORDER BY comments DESC, created_at DESC
+        LIMIT ?
+        """,
+        (args.max_posts,),
+    ).fetchall()
+    if not rows:
+        print("没有待补评论的帖子。")
+        return 0
+    total = 0
+    for index, (post_id, expected) in enumerate(rows, start=1):
+        data = fetch_detail(post_id, cookie)
+        comments = []
+        for item in data.get("comment_list") or []:
+            comment = normalize_comment(item, post_id, None)
+            if not comment:
+                continue
+            comments.append(comment)
+            for reply in item.get("reply_comment_list") or []:
+                child = normalize_comment(reply, post_id, comment["id"])
+                if child:
+                    comments.append(child)
+        save_comments(conn, comments)
+        conn.execute(
+            "UPDATE campus_posts SET comments_fetched_at = ? WHERE id = ?",
+            (datetime.now(timezone.utc).isoformat(), post_id),
+        )
+        conn.commit()
+        total += len(comments)
+        print(
+            f"[{index}/{len(rows)}] 帖子 {post_id}：预期 {expected} 条，入库 {len(comments)} 条",
+            flush=True,
+        )
+        if index < len(rows):
+            time.sleep(args.delay)
+    print(f"评论补抓完成：{total} 条")
+    return 0
+
+
+
 def crawl(args: argparse.Namespace) -> int:
     cookie = os.environ.get("YSXY_COOKIE", "").strip()
     if not cookie:
@@ -203,6 +324,11 @@ def crawl(args: argparse.Namespace) -> int:
         print("未提供 Cookie，采集取消。")
         return 2
     conn = open_db(args.db)
+    if args.with_comments:
+        try:
+            return crawl_comments(conn, cookie, args)
+        finally:
+            conn.close()
     page = args.start_page or next_saved_page(conn)
     total_saved = 0
     seen_ids: set[str] = set()
@@ -252,6 +378,17 @@ def main() -> int:
         "--export-csv",
         action="store_true",
         help="抓取结束后把库内全部帖子导出为 CSV（输出到数据库同目录的 campus_posts.csv）",
+    )
+    parser.add_argument(
+        "--with-comments",
+        action="store_true",
+        help="只补抓已入库帖子的评论，不翻页抓新帖",
+    )
+    parser.add_argument(
+        "--max-posts",
+        type=int,
+        default=20,
+        help="补抓评论时本次最多处理的帖子数，默认 20",
     )
     args = parser.parse_args()
     if args.max_pages < 1 or (args.start_page is not None and args.start_page < 1):

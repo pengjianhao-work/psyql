@@ -3,6 +3,7 @@
 纯离线、确定性统计：不调用大模型，不改生产代码，不输出任何帖子原文。
 输入：PsyQA/server/data/campus_wall/campus_posts.csv
 输出：PsyQA/server/data/campus_lexicon.md
+依赖：jieba（分词后统计，避免跨词边界的 n-gram 噪声）
 
 用途：
 1. 查询改写 / 场景识别的候选词（人工复核后再接入）
@@ -18,16 +19,29 @@ import re
 from collections import Counter
 from pathlib import Path
 
+import jieba
+
+jieba.setLogLevel(60)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = REPO_ROOT / "PsyQA" / "server" / "data" / "campus_wall" / "campus_posts.csv"
 DEFAULT_OUTPUT = REPO_ROOT / "PsyQA" / "server" / "data" / "campus_lexicon.md"
 
-# 出现在 n-gram 首尾即视为虚词，剔除，避免「就是」「我们」这类噪声
+# 出现在词首或词尾即视为虚词，剔除，避免「就是」「我们」这类噪声
 FUNCTION_CHARS = set(
     "的了是在我你他她它们这那有就也都很不 会要想说个吗呢吧啊呀哦嗯着过"
     "得地和与或但而因所以如果还又再才只被把从到对给让比等一上下里外前后"
     "时候没么怎样谁多少几非常太更最且并则于之其此上下里外"
     "的一是不了人我在有他这为之大来以个中上们到说国和地也子时道出而要于就"
+)
+# 分词后仍需剔除的高频虚词 / 无信息词
+STOPWORDS = set(
+    (
+        "我们 你们 他们 她们 它们 自己 这个 那个 这些 那些 什么 怎么 怎样 为什么 可以 应该 需要 希望 觉得 感觉 "
+        "就是 还是 但是 因为 所以 如果 已经 现在 然后 而且 或者 虽然 不过 其实 真的 非常 特别 有点 一些 一样 "
+        "没有 不是 不会 不能 不要 知道 时候 东西 事情 问题 大家 同学 学校 今天 明天 昨天 天天 一直 可能 主要 "
+        "这样 那样 这种 那种 之后 之前 以后 以前 一下 一点 多少 好多 很多 两个 一个 的话 于是"
+    ).split()
 )
 # 校内实体种子词（含已知楼宇、食堂、常用地点）
 CAMPUS_ENTITIES = [
@@ -39,13 +53,13 @@ CAMPUS_ENTITIES = [
 ]
 # 口语 / 网络用语种子词（统计其在语料中的命中量）
 SLANG_TERMS = [
-    "lz", "楼主", "rt", "rt", "ddl", "gpa", "绩点", "破防", "emo", "内耗",
+    "lz", "楼主", "rt", "ddl", "gpa", "绩点", "破防", "emo", "内耗",
     "摆烂", "躺平", "社恐", "社牛", "卷", "开摆", "绷不住", "麻了", "无语",
     "上头", "下头", "emo了", "菜", "大佬", "学霸", "学渣", "挂科", "重修",
     "水课", "肝", "熬夜", "通宵", "秃头", "脱发", "暴食", "催吐", "失眠",
     "焦虑", "抑郁", "崩溃", "绝望", "孤独", "想家", "异地", "分手", "暗恋",
     "crush", "舔狗", "栓q", "栓Q", "yyds", "绝绝子", "蚌埠住了", "破大防",
-    "emo", "鼠鼠", "牛马", "打工人", "做自己", "不敢", "好累", "好烦", "救救",
+    "鼠鼠", "牛马", "打工人", "做自己", "不敢", "好累", "好烦", "救救",
 ]
 # 风险表述种子词（仅统计出现次数，供人工复核，不直接进生产规则）
 RISK_TERMS = [
@@ -55,8 +69,7 @@ RISK_TERMS = [
 ]
 CATEGORY_FIELD = "分类"
 CONTENT_FIELD = "正文（基础脱敏）"
-MIN_NGRAM_COUNT = 6
-MAX_NGRAM_LEN = 4
+MIN_WORD_COUNT = 6
 
 
 def load_rows(path: Path) -> list[dict]:
@@ -72,16 +85,17 @@ def clean(text: str) -> str:
     return text
 
 
-def iter_cjk_ngrams(text: str, max_len: int):
-    """按连续中文片段切分后产出 2..max_len 字的 n-gram。"""
-    for seg in re.findall(r"[\u4e00-\u9fff]+", text):
-        n = len(seg)
-        for size in range(2, max_len + 1):
-            for i in range(n - size + 1):
-                gram = seg[i : i + size]
-                if gram[0] in FUNCTION_CHARS or gram[-1] in FUNCTION_CHARS:
-                    continue
-                yield gram
+def iter_words(text: str):
+    """jieba 精确分词，只保留 2 字以上的中文实词。"""
+    for token in jieba.cut(text, cut_all=False, HMM=False):
+        token = token.strip()
+        if len(token) < 2 or token in STOPWORDS:
+            continue
+        if not any("\u4e00" <= ch <= "\u9fff" for ch in token):
+            continue
+        if token[0] in FUNCTION_CHARS or token[-1] in FUNCTION_CHARS:
+            continue
+        yield token
 
 
 def count_latin_terms(text: str, counter: Counter) -> None:
@@ -111,10 +125,10 @@ def render(rows: list[dict]) -> str:
     contents = [c for c in contents if c.strip()]
 
     categories = Counter(str(r.get(CATEGORY_FIELD) or "未知") for r in rows)
-    ngrams: Counter = Counter()
+    words: Counter = Counter()
     latin: Counter = Counter()
     for text in contents:
-        ngrams.update(iter_cjk_ngrams(text, MAX_NGRAM_LEN))
+        words.update(iter_words(text))
         count_latin_terms(text, latin)
 
     entity_hits = count_terms(contents, CAMPUS_ENTITIES)
@@ -129,7 +143,7 @@ def render(rows: list[dict]) -> str:
     lines.append("# 校园墙口语与场景词表（自动抽取）")
     lines.append("")
     lines.append("> 由 `scripts/distill_campus_lexicon.py` 离线统计生成，不含任何帖子原文。")
-    lines.append("> 候选词须人工复核后再接入查询改写或场景识别，切勿直接上线。")
+    lines.append("> 已用 jieba 分词统计，避免跨词边界噪声；候选词仍须人工复核后再接入。")
     lines.append("")
     lines.append("## 0. 样本概览")
     lines.append("")
@@ -140,11 +154,11 @@ def render(rows: list[dict]) -> str:
     lines.append("| --- | --- |")
     lines.extend(fmt_counter(categories, limit=15))
     lines.append("")
-    lines.append("## 1. 高频短语（2–4 字，≥%d 次）" % MIN_NGRAM_COUNT)
+    lines.append("## 1. 高频词（jieba 分词，≥%d 次）" % MIN_WORD_COUNT)
     lines.append("")
-    lines.append("| 短语 | 次数 |")
+    lines.append("| 词 | 次数 |")
     lines.append("| --- | --- |")
-    lines.extend(fmt_counter(ngrams, limit=60, min_count=MIN_NGRAM_COUNT))
+    lines.extend(fmt_counter(words, limit=60, min_count=MIN_WORD_COUNT))
     lines.append("")
     lines.append("## 2. 英文 / 缩写词")
     lines.append("")
@@ -176,7 +190,7 @@ def render(rows: list[dict]) -> str:
     lines.append("## 6. 使用建议")
     lines.append("")
     lines.append("1. 第 3、4 节的高频词优先进入查询改写的同义词表。")
-    lines.append("2. 第 1 节需人工剔除无意义组合后再采用。")
+    lines.append("2. 第 1 节已分词，仍需人工剔除无意义词后再采用。")
     lines.append("3. 第 5 节只作观察线索，任何危机词扩充都须走人工评审。")
     lines.append("")
     return "\n".join(lines)
